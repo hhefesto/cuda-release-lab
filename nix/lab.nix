@@ -24,23 +24,67 @@
   tools,
   toolkitOf,
   sampleOf,
+  nixpkgsSrc,
 }:
 let
   t = topology;
   releases = t.releases;
 
-  # the lab's toolkits: their tarballs fetched from the redist VM
-  labToolkit = r: toolkitOf r "http://redist";
-  labSample = r: sampleOf (labToolkit r);
-  drv = d: builtins.unsafeDiscardOutputDependency d.drvPath;
+  # what the builders evaluate and build (nix/build.nix), with the sources
+  # it reads; and the nixpkgs it imports
+  labSrc = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [
+      ../nix/build.nix
+      ../nix/toolkit.nix
+      ../nix/sample.nix
+      ../sample/hello.cu
+    ];
+  };
+
   # an output's path, without making the host build it: the builders do
   outPath = d: builtins.unsafeDiscardStringContext "${d}";
-  nvccOf = r: (labToolkit r).passthru.pins.packages.cuda_nvcc.version;
+  # a derivation whose output differs on every build: the reproducibility
+  # drill (the builders evaluate the same expression)
+  nondet = (import ../nix/build.nix { nixpkgs = nixpkgsSrc; }).nondet;
 
-  # a derivation whose output differs on every build: the reproducibility drill
-  nondet = pkgs.runCommand "lab-nondet" { } ''
-    echo "built at $(date +%s%N) on $(cat /proc/sys/kernel/random/boot_id)" > $out
-  '';
+  # Every build tool the builders need, and nothing they build: the
+  # toolkit's inputs with no tarballs (its pins emptied), fetchurl's inputs,
+  # runCommand's. A builder evaluates nixpkgs itself, and since the paths
+  # below are already in its store, it builds only the tarballs' fetches
+  # (from redist), the toolkit and the sample.
+  buildTools = [
+    (pkgs.callPackage ../nix/toolkit.nix {
+      pins = {
+        release = "0";
+        packages = { };
+      };
+    }).inputDerivation
+    (lib.head (lib.attrValues (toolkitOf (lib.head releases) null).passthru.srcs)).inputDerivation
+    (pkgs.runCommand "lab-tools" { } "").inputDerivation
+  ];
+
+  # lab-build REL ATTR: nix/build.nix's ATTR, with forge's pins for release
+  # REL ("-": none), evaluated and built here; prints the output path
+  labBuild = pkgs.writeShellApplication {
+    name = "lab-build";
+    runtimeInputs = [
+      pkgs.git
+      pkgs.nix
+      pkgs.coreutils
+    ];
+    text = ''
+      rel=$1; attr=$2; args=()
+      if [ "$rel" != - ]; then
+        rm -rf /var/lib/lab/forge
+        git clone -q git://forge/lab.git /var/lib/lab/forge
+        args=(--arg pins "/var/lib/lab/forge/pins/$rel.nix")
+      fi
+      drv=$(nix-instantiate ${labSrc}/nix/build.nix --arg nixpkgs ${nixpkgsSrc} "''${args[@]}" -A "$attr")
+      echo "lab-build: $attr of $rel: $drv" >&2
+      nix-store --realise "$drv"
+    '';
+  };
 
   # the lab's keys: no secret, the lab's own and only for it
   keys =
@@ -146,21 +190,18 @@ let
         cores = 2;
         diskSize = 6144;
         writableStoreUseTmpfs = false;
-        # the derivations, and every build tool they need; not the tarballs
-        additionalPaths = lib.concatMap (r: [
-          (drv (labToolkit r))
-          (drv (labSample r))
-        ]) releases ++ [
-          (drv nondet)
-          pkgs.stdenv
-          pkgs.autoPatchelfHook
-          pkgs.makeWrapper
-          pkgs.zlib
-          pkgs.stdenv.cc
-          pkgs.stdenv.cc.cc.lib
-          (lib.head (lib.attrValues (labToolkit (lib.head releases)).passthru.srcs)).inputDerivation
-        ];
+        # nixpkgs, the lab's expressions, and every build tool; not the
+        # tarballs, not the toolkit
+        additionalPaths = [
+          nixpkgsSrc
+          labSrc
+        ]
+        ++ buildTools;
       };
+      environment.systemPackages = [
+        labBuild
+        pkgs.git
+      ];
       services.openssh.enable = true;
       users.users.root.openssh.authorizedKeys.keyFiles = [ "${keys}/ci.pub" ];
       services.harmonia.cache.enable = true;
@@ -175,10 +216,6 @@ let
     builders build1 build2
     driver ${t.clientDriver}
     pkgs ${toString t.packages}
-    ${lib.concatMapStringsSep "\n" (
-      r:
-      "release-${r} ${drv (labToolkit r)} ${outPath (labToolkit r)} ${drv (labSample r)} ${../pins}/${r}.nix ${nvccOf r}"
-    ) releases}
   '';
 
   clientConf = conf "client.conf" ''
@@ -317,7 +354,7 @@ in
 
     out = os.environ.get("out", "/tmp/cuda-release-lab")
     os.makedirs(out + "/drills", exist_ok=True)
-    log = []
+    lab_log: list[str] = []
 
     def record(name, machine, cmd, want_ok):
         t0 = time.time()
@@ -326,7 +363,7 @@ in
         body = f"$ {cmd}    # on {machine.name}\n{text}\n[exit {status}, {secs:.0f} s]\n"
         with open(f"{out}/drills/{name}.txt", "w") as f:
             f.write(body)
-        log.append(f"{name}: exit {status}, {secs:.0f} s")
+        lab_log.append(f"{name}: exit {status}, {secs:.0f} s")
         print(body)
         assert (status == 0) == want_ok, f"{name}: exit {status}, expected {'0' if want_ok else 'non-zero'}"
         return text
@@ -338,11 +375,13 @@ in
     start_all()
     for m in [redist, forge, ci, build1, build2, cache, client]:
         m.wait_for_unit("multi-user.target")
-    cache.wait_for_unit("harmonia.service")
+    cache.wait_for_unit("harmonia.socket")
+    build1.wait_for_unit("harmonia.socket")
+    build2.wait_for_unit("harmonia.socket")
     redist.wait_for_unit("nginx.service")
     cache.wait_for_unit("nginx.service")
     forge.wait_for_unit("git-daemon.service")
-    log.append(f"boot: 7 VMs in {time.time() - t_boot:.0f} s")
+    lab_log.append(f"boot: 7 VMs in {time.time() - t_boot:.0f} s")
     ci.succeed("git clone -q git://forge/lab.git /var/lib/lab/forge 2>&1")
     ci.succeed("git -C /var/lib/lab/forge config user.name lab-ci && git -C /var/lib/lab/forge config user.email ci@lab && mkdir -p /var/lib/lab/forge/pins")
 
@@ -370,7 +409,7 @@ in
     assert "REFUSED" in text
 
     # drill: a derivation whose output differs between the builders
-    text = record("d4-not-reproducible", ci, "crl build /etc/lab/ci.conf lab-nondet ${drv nondet} ${outPath nondet}", False)
+    text = record("d4-not-reproducible", ci, "crl build /etc/lab/ci.conf lab-nondet - nondet", False)
     assert "reproducible lab-nondet: build1 gave" in text
 
     # drill: an unsigned path (build2's harmonia signs nothing)
@@ -381,10 +420,10 @@ in
     record("d6-rollback", ci, "crl back /etc/lab/ci.conf", True)
     assert channel() == "${lib.head releases}"
     record("06-client-after-rollback", client, "crl client /etc/lab/client.conf", True)
-    record("07-forge-log", forge, "git -C /srv/git/lab.git log --format='%h %s' master", True)
+    record("07-forge-log", forge, "git -c safe.directory='*' -C /srv/git/lab.git log --format='%h %ad %s' --date=short master", True)
 
     with open(f"{out}/summary.txt", "w") as f:
-        f.write("\n".join(log) + "\n")
-    print("\n".join(log))
+        f.write("\n".join(lab_log) + "\n")
+    print("\n".join(lab_log))
   '';
 }

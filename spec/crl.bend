@@ -113,7 +113,8 @@ def cmd.rollback(hist: String) -> IO(Unit):
 # The lab's cycles: what the VMs run ------------------------------------------------
 #
 #   crl cycle CONF             (ci) a new release on redist through every gate
-#   crl build CONF NAME DRV OUT  (ci) DRV on both builders; OUT's NAR hashes compared
+#   crl build CONF NAME REL ATTR  (ci) nix/build.nix's ATTR for release REL (or
+#                              -) on both builders; their NAR hashes compared
 #   crl back CONF              (ci) the channel back to the release before
 #   crl client CONF [DRIVER]   (client) the channel's toolkit: compat, fetch, compile
 #
@@ -204,88 +205,117 @@ def paths(+dir: String, es: List<&2, R.Entry>) -> List<&2, String>:
 def all.ok(gs: List<&2, R.Gate>) -> Bool:
   List.is_empty(&2, String, R.gates.why(gs))
 
-# DRV built on both builders at once; the gates: each build, and the same
-# NAR hash for OUT from both
-def build(+ls: List<&2, String>, +name: String, +drv: String, +out: String) -> IO(List<&2, R.Gate>):
+# What a build left: its gates, and build1's output path
+type Built is Data:
+  Built{gates: List<&2, R.Gate>, out: String}
+
+def built.gates(b: Built) -> List<&2, R.Gate>:
+  match b:
+    case Built{gs, _}:
+      gs
+
+def built.out(b: Built) -> String:
+  match b:
+    case Built{_, o}:
+      o
+
+# the output path a builder's `lab-build` printed: its last line
+def out.of(r: Ran) -> String:
+  R.last.line(ran.out(r))
+
+# what Nix said it would build (or that there was nothing to build)
+def built.says(r: Ran) -> String:
+  match r:
+    case Ran{_, _, +e}:
+      +w = R.line.with("will be built", String.lines(e))
+      Bool.pick(String, String.is_empty(w), "nothing to build (already in its store)", "nix: " ++ w ++ " ... " ++ R.last.line(R.line.with("-cuda-lab-toolkit-", String.lines(e))))
+
+# REL's ATTR (nix/build.nix), evaluated and built on both builders at once,
+# from the pins on forge: the gates are each build, and the same NAR hash
+# from both
+def build(+ls: List<&2, String>, +name: String, +rel: String, +attr: String) -> IO(Built):
   +b1 = R.nth(0n, R.words(R.conf.get("builders", ls)))
   +b2 = R.nth(1n, R.words(R.conf.get("builders", ls)))
-  do IO<List<&2, R.Gate>>:
-    say("building " ++ name ++ " on " ++ b1 ++ " and " ++ b2)
-    c1 : Chan(Ran) <- IO.fork(Ran, ssh(b1, ["nix-store", "--realise", drv], 3600000))
-    c2 : Chan(Ran) <- IO.fork(Ran, ssh(b2, ["nix-store", "--realise", drv], 3600000))
-    r1 : Ran <- IO.join(Ran, c1)
-    r2 : Ran <- IO.join(Ran, c2)
-    h1 : Ran <- ssh(b1, ["nix-store", "--query", "--hash", out], 60000)
-    h2 : Ran <- ssh(b2, ["nix-store", "--query", "--hash", out], 60000)
-    return [ran.gate("build " ++ name ++ " on " ++ b1, r1), ran.gate("build " ++ name ++ " on " ++ b2, r2),
-      R.repro(name, String.trim(ran.out(h1)), String.trim(ran.out(h2)))]
+  do IO<Built>:
+    say("building " ++ name ++ " on " ++ b1 ++ " and " ++ b2 ++ " (each evaluates nix/build.nix with forge's pins)")
+    c1 : Chan(Ran) <- IO.fork(Ran, ssh(b1, ["lab-build", rel, attr], 3600000))
+    c2 : Chan(Ran) <- IO.fork(Ran, ssh(b2, ["lab-build", rel, attr], 3600000))
+    r10 : Ran <- IO.join(Ran, c1)
+    r20 : Ran <- IO.join(Ran, c2)
+    +r1 : Ran = r10
+    +r2 : Ran = r20
+    h10 : Ran <- ssh(b1, ["nix-store", "--query", "--hash", out.of(r1)], 60000)
+    +h1 : Ran = h10
+    h20 : Ran <- ssh(b2, ["nix-store", "--query", "--hash", out.of(r2)], 60000)
+    +h2 : Ran = h20
+    say(b1 ++ ": " ++ built.says(r1))
+    say(b2 ++ ": " ++ built.says(r2))
+    say(name ++ ": " ++ out.of(r1))
+    say("NAR hashes: " ++ String.trim(ran.out(h1)) ++ " (" ++ b1 ++ "), " ++ String.trim(ran.out(h2)) ++ " (" ++ b2 ++ ")")
+    return Built{[ran.gate("build " ++ name ++ " on " ++ b1, r1), ran.gate("build " ++ name ++ " on " ++ b2, r2),
+      R.repro(name, String.trim(ran.out(h1)), String.trim(ran.out(h2)))], out.of(r1)}
 
-def cmd.build(conf: String, +name: String, +drv: String, +out: String) -> IO(Unit):
+def cmd.build(conf: String, +name: String, +rel: String, +attr: String) -> IO(Unit):
   do IO<Unit>:
     c : String <- file.text(conf)
-    gs0 : List<&2, R.Gate> <- build(String.lines(c), name, drv, out)
-    +gs : List<&2, R.Gate> = gs0
+    b : Built <- build(String.lines(c), name, rel, attr)
+    +gs : List<&2, R.Gate> = built.gates(b)
     print.all(gates.lines(gs))
     exit.if(Bool.not(all.ok(gs)))
 
-# after the tarballs: pins, forge, builds, the sample, the driver, the move
-def cycle.build(+ls: List<&2, String>, +new: String, +cur: String, +m: R.Manifest, +gs0: List<&2, R.Gate>) -> IO(R.Move):
-  +rel = R.words(R.conf.get("release-" ++ new, ls))
-  +state = R.conf.get("state", ls)
-  +forge = state ++ "/forge"
-  +tdrv = R.nth(0n, rel)
-  +tout = R.nth(1n, rel)
-  +sdrv = R.nth(2n, rel)
-  +nvcc = R.nth(4n, rel)
-  +pins = R.pins(m)
-  do IO<R.Move>:
-    built : String <- file.text(R.nth(3n, rel))
-    +gpin : R.Gate = Bool.pick(R.Gate, String.eq(pins, built), R.Ok{"pins: the watcher's are the build's"},
-      R.Bad{"pins", "the watcher's pins differ from the ones " ++ new ++ " was built from"})
-    file.put(forge ++ "/pins/" ++ new ++ ".nix", pins)
+# a promote is carried out: the cache takes OUT from build1 and moves the channel
+def cycle.move(m: R.Move, +ls: List<&2, String>, +out: String, +nvcc: String) -> IO(Unit):
+  match m:
+    case R.Promote{+v}:
+      +cache = R.conf.get("cache", ls)
+      +b1 = R.nth(0n, R.words(R.conf.get("builders", ls)))
+      do IO<Unit>:
+        r0 : Ran <- ssh(cache, ["lab-channel", "set", v, out, nvcc, "http://" ++ b1 ++ ":5000"], 3600000)
+        +r : Ran = r0
+        IO.print(R.gate.show(ran.gate("channel " ++ v ++ " on " ++ cache, r)))
+        exit.if(Bool.not(ran.ok(r)))
+    case _:
+      IO.exit(1)
+
+# after the tarballs: pins to forge, builds, the sample, the driver, the move
+def cycle.build(+ls: List<&2, String>, +new: String, +cur: String, +m: R.Manifest, +gs0: List<&2, R.Gate>) -> IO(Unit):
+  +forge = R.conf.get("state", ls) ++ "/forge"
+  +nvcc = R.man.version("cuda_nvcc", m)
+  do IO<Unit>:
+    file.put(forge ++ "/pins/" ++ new ++ ".nix", R.pins(m))
     a : Ran <- run("git", ["-C", forge, "add", "pins/" ++ new ++ ".nix"], 60000)
     k : Ran <- run("git", ["-C", forge, "commit", "-q", "-m", "CUDA " ++ new ++ ": pins from NVIDIA's redistrib_" ++ new ++ ".json"], 60000)
     p : Ran <- run("git", ["-C", forge, "push", "-q", "origin", "HEAD:master"], 60000)
     +gforge : R.Gate = ran.gate("pins pushed to forge", p)
-    gb : List<&2, R.Gate> <- build(ls, "cuda-lab-toolkit-" ++ new, tdrv, tout)
+    b0 : Built <- build(ls, "cuda-lab-toolkit-" ++ new, new, "toolkit")
+    +b : Built = b0
+    +out : String = built.out(b)
     +b1 : String = R.nth(0n, R.words(R.conf.get("builders", ls)))
     say("the sample on " ++ b1)
-    s : Ran <- ssh(b1, ["nix-store", "--realise", sdrv], 3600000)
+    s : Ran <- ssh(b1, ["lab-build", new, "sample"], 3600000)
     +gsample : R.Gate = ran.gate("nvcc compiles the sample (sm_90 SASS)", s)
     +driver : String = R.conf.get("driver", ls)
     +fit : R.Fit = R.compat(nvcc, driver)
     say("CUDA " ++ nvcc ++ " on the clients' driver " ++ driver ++ ": " ++ R.fit.show(fit))
     +gfit : R.Gate = Bool.pick(R.Gate, R.fit.ok(fit), R.Ok{"driver " ++ driver ++ ": " ++ R.fit.tag(fit)},
       R.Bad{"driver " ++ driver, R.fit.show(fit)})
-    +gs : List<&2, R.Gate> = List.append(&2, R.Gate, gs0, gpin <> gforge <> List.append(&2, R.Gate, gb, [gsample, gfit]))
+    +gs : List<&2, R.Gate> = List.append(&2, R.Gate, gs0, gforge <> List.append(&2, R.Gate, built.gates(b), [gsample, gfit]))
     print.all(gates.lines(gs))
-    return R.promote(gs, cur, new)
+    +mv : R.Move = R.promote(gs, cur, new)
+    IO.print(R.move.show(mv))
+    cycle.move(mv, ls, out, nvcc)
 
 # the gates the tarballs pass; then the rest only if they did
-def cycle.after(+ls: List<&2, String>, +new: String, +cur: String, +m: R.Manifest, +gs: List<&2, R.Gate>, ok: Bool) -> IO(R.Move):
+def cycle.after(+ls: List<&2, String>, +new: String, +cur: String, +m: R.Manifest, +gs: List<&2, R.Gate>, ok: Bool) -> IO(Unit):
   match ok:
     case True{}:
       cycle.build(ls, new, cur, m, gs)
     case False{}:
-      do IO<R.Move>:
+      do IO<Unit>:
         print.all(gates.lines(gs))
         say("the tarballs failed: nothing is built")
-        return R.promote(gs, cur, new)
-
-# a promote is carried out: the cache takes OUT from build1 and moves the channel
-def cycle.move(m: R.Move, +ls: List<&2, String>, +new: String) -> IO(Unit):
-  match m:
-    case R.Promote{+v}:
-      +rel = R.words(R.conf.get("release-" ++ new, ls))
-      +cache = R.conf.get("cache", ls)
-      +b1 = R.nth(0n, R.words(R.conf.get("builders", ls)))
-      do IO<Unit>:
-        r0 : Ran <- ssh(cache, ["lab-channel", "set", v, R.nth(1n, rel), R.nth(4n, rel), "http://" ++ b1 ++ ":5000"], 3600000)
-        +r : Ran = r0
-        IO.print(R.gate.show(ran.gate("channel " ++ v ++ " on " ++ cache, r)))
-        exit.if(Bool.not(ran.ok(r)))
-    case _:
-      IO.exit(1)
+        IO.print(R.move.show(R.promote(gs, cur, new)))
+        IO.exit(1)
 
 def cycle.release(+ls: List<&2, String>, +new: String, +cur: String) -> IO(Unit):
   +redist = R.conf.get("redist", ls)
@@ -303,10 +333,7 @@ def cycle.release(+ls: List<&2, String>, +new: String, +cur: String) -> IO(Unit)
     gf : List<&2, R.Gate> <- fetch.all(redist, state ++ "/dl", R.man.entries(m))
     sums : Ran <- run("sha256sum", paths(state ++ "/dl", R.man.entries(m)), 600000)
     +gs : List<&2, R.Gate> = List.append(&2, R.Gate, [ran.gate("manifest", j)], List.append(&2, R.Gate, gf, R.verify(m, ran.out(sums))))
-    mv0 : R.Move <- cycle.after(ls, new, cur, m, gs, all.ok(gs))
-    +mv : R.Move = mv0
-    IO.print(R.move.show(mv))
-    cycle.move(mv, ls, new)
+    cycle.after(ls, new, cur, m, gs, all.ok(gs))
 
 def cycle.pick(+ls: List<&2, String>, +new: String, +cur: String, fresh: Bool) -> IO(Unit):
   match fresh:

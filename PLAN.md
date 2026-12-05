@@ -62,20 +62,27 @@ code, and every claim tagged measured / tested / proved / open with its source.
 | phase | what | status |
 |---|---|---|
 | L0 | this plan; feasibility (nixpkgs pin has cudaPackages 13.5) | done |
-| L1 | topology.nix, the VM network up, `redist` mirror with a small set (cudart, nvcc, cccl) | blocked on KVM (below); can start under TCG, slowly |
-| L2 | Bend watcher + generator, `forge`, `ci`, builders, `cache`, `client` | |
-| L3 | Bend spec and laws, the gates in CI | |
-| L4 | drills, their outputs recorded | |
-| L5 | deck | |
+| L1 | topology.nix, the VM network up, `redist` mirror with a small set (cudart, crt, nvcc, nvvm, cccl, cuobjdump) | done, under TCG (the owner, 12-05: "work with what you currently have") |
+| L2 | Bend watcher + generator (`crl`), `forge`, `ci`, builders, `cache`, `client` | done |
+| L3 | Bend spec and laws (`spec/Release.bend`, 43 laws, --verdict), the gates in `crl cycle` | done |
+| L4 | drills, their outputs recorded (`nix build .#checks.x86_64-linux.lab`, result/drills/) | five of six; the missing-library drill open |
+| L5 | deck (`deck/`, cuda-release-lab.hhefesto.dev) | done |
+
+Changed from the plan: `watch` is not its own VM (`crl cycle` on `ci` does
+the watching); the builders evaluate `nix/build.nix` themselves with the
+pins from forge (`lab-build`); reproducibility is NAR hashes compared across
+build1 and build2.
 
 ## Blocker
 
 olimpo's kernel: "SVM disabled (by BIOS) in MSR_VM_CR", so there is no
 /dev/kvm. The VMs need SVM Mode turned on in the BIOS; without it QEMU falls
-back to TCG, roughly 10-20x slower.
+back to TCG, roughly 10-20x slower. The lab runs under TCG as it is (no
+Nix setting can turn SVM on: the BIOS locks it until a power cycle).
 
 ## Rules
 
 Bend for the logic, Nix (and zsh) only as thin shims. Nothing rented, no remote
-server. No push, deploy, DNS change, PR or delete without the owner's OK.
-Commits stay local.
+server. No PR or delete without the owner's OK. The owner, 12-05: "you can
+create a new github repo, commit, push and deploy" (github.com/hhefesto/
+cuda-release-lab; the deck on xty, through enc).

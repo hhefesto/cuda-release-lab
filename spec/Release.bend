@@ -192,6 +192,17 @@ def entry.find(+n: String, es: List<&2, Entry>) -> Maybe<&2, Entry>:
     case +e <> t:
       Bool.pick(Maybe<&2, Entry>, entry.is(n, e), Some{e}, entry.find(n, t))
 
+def entry.version(m: Maybe<&2, Entry>) -> String:
+  match m:
+    case Some{Entry{_, v, _, _, _}}:
+      v
+    case None{}:
+      ""
+
+# a package's version in a manifest ("" if it isn't there)
+def man.version(+n: String, m: Manifest) -> String:
+  entry.version(entry.find(n, man.entries(m)))
+
 # Changes ----------------------------------------------------------------------------
 
 type Change is Data:
@@ -384,9 +395,12 @@ def verify(m: Manifest, sums: String) -> List<&2, Gate>:
   verify.go(String.lines(sums), man.entries(m))
 
 # Reproducibility: the same derivation built on build1 and on build2
+# (a builder with no hash built nothing: that fails too)
 def repro(+n: String, +h1: String, +h2: String) -> Gate:
-  Bool.pick(Gate, String.eq(h1, h2), Ok{"reproducible " ++ n},
-    Bad{"reproducible " ++ n, "build1 gave " ++ h1 ++ ", build2 gave " ++ h2})
+  Bool.pick(Gate, Bool.or(String.is_empty(h1), String.is_empty(h2)),
+    Bad{"reproducible " ++ n, "no NAR hash from " ++ Bool.pick(String, String.is_empty(h1), "build1", "build2")},
+    Bool.pick(Gate, String.eq(h1, h2), Ok{"reproducible " ++ n},
+      Bad{"reproducible " ++ n, "build1 gave " ++ h1 ++ ", build2 gave " ++ h2}))
 
 # Compatibility: a toolkit on a driver (NVIDIA's CUDA Compatibility guide) ---------
 #
@@ -570,6 +584,18 @@ def newest.go(ls: List<&2, String>, +best: String) -> String:
 # the newest release a redist index lists ("" if none)
 def newest(ls: List<&2, String>) -> String:
   newest.go(nonempty(ls), "")
+
+# the first line of a text with p in it, trimmed ("" if none)
+def line.with(+p: String, ls: List<&2, String>) -> String:
+  match ls:
+    case Nil{}:
+      ""
+    case +l <> t:
+      Bool.pick(String, String.contains(l, p), String.trim(l), line.with(p, t))
+
+# a text's last non-empty line, trimmed ("" if none)
+def last.line(s: String) -> String:
+  ver.major.of(List.reverse(&2, String, nonempty(String.lines(s))))
 
 # the channel's history: "VERSION PATH" lines, newest first
 def hist.versions(ls: List<&2, String>) -> List<&2, String>:

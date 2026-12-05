@@ -50,6 +50,7 @@
         mkdir -p $out/bin
         cp ${./tools/manifest.sh} $out/bin/manifest.sh
         chmod +x $out/bin/manifest.sh
+        patchShebangs $out/bin
         wrapProgram $out/bin/manifest.sh --prefix PATH : ${lib.makeBinPath [ pkgs.jq ]}
       '';
 
@@ -73,16 +74,56 @@
             toolkitOf
             sampleOf
             ;
+          nixpkgsSrc = nixpkgs.outPath;
         }
       );
       sampleOf = tk: pkgs.callPackage ./nix/sample.nix { toolkit = tk; };
       attr = r: builtins.replaceStrings [ "." ] [ "_" ] r;
+
+      # the deck: a bend-frp page (deck/), built like directo-devops-site
+      deckSrc = fs.toSource {
+        root = ./deck;
+        fileset = fs.unions [
+          ./deck/Nav.bend
+          ./deck/Doc.bend
+          ./deck/Deck.bend
+          ./deck/Drills.bend
+          ./deck/LawCode.bend
+          ./deck/Render.bend
+          ./deck/Claims.bend
+          ./deck/LAWS.bend
+          ./deck/PROOF.bend
+          ./deck/proof
+          ./deck/web/App.bend
+          ./deck/web/index.html
+        ];
+      };
+      inDeck =
+        name: script:
+        pkgs.runCommandCC "cuda-release-lab-deck-${name}" { nativeBuildInputs = [ bend ]; } ''
+          export HOME=$TMPDIR BEND_NO_TELEMETRY=1
+          cp -r ${deckSrc} w && chmod -R u+w w && cd w
+          cp -r ${bend-frp} bend-frp && chmod -R u+w bend-frp
+          ${script}
+        '';
+      # the whole deck as HTML in index.html (for a reader with no script),
+      # and the page's script, which replaces it with the deck it runs
+      www = inDeck "www" ''
+        bend Render.bend > deck.html
+        grep -q 'decided in Bend' deck.html
+        sed -e '/<!--ssr-->/{r deck.html' -e 'd}' web/index.html > index.html
+        mv index.html web/index.html
+        bend web/index.html -o $out
+        grep -q 'decided in Bend' $out/index.html
+      '';
     in
     {
       packages.${system} =
         {
-          inherit crl tools bend;
+          inherit crl tools bend www;
           default = crl;
+          # every claim, table and card of the deck, with its kind and source
+          claims = inDeck "claims" "bend Claims.bend > $out";
           # the lab's VMs, to start and work in by hand (its Python REPL:
           # start_all(), ci.shell_interact(), ...)
           lab = lab.driverInteractive;
@@ -100,6 +141,25 @@
           bend PROOF.bend --verdict 2>&1 | tee $out
           grep -q 'ALL PROOFS CHECK' $out
         '';
+        # the deck's own laws (navigation; every claim sourced; every
+        # animation drawable), and every module checks
+        deck = inDeck "proofs" ''
+          bend PROOF.bend --verdict 2>&1 | tee $out
+          grep -q 'ALL PROOFS CHECK' $out
+        '';
+        # LawCode.bend (each law's code, for the deck) is what lawcode.sh
+        # makes from LAWS.bend and spec/Release.bend now
+        lawcode = pkgs.runCommand "crl-lawcode" { } ''
+          mkdir -p r/spec
+          cp ${./LAWS.bend} r/LAWS.bend
+          cp ${./spec/Release.bend} r/spec/Release.bend
+          mkdir d && cp ${./deck/lawcode.sh} d/lawcode.sh && cp ${./deck/lawcode.awk} d/lawcode.awk
+          bash d/lawcode.sh r > LawCode.bend
+          diff -u ${./deck/LawCode.bend} LawCode.bend \
+            || { echo "deck/LawCode.bend is out of date: run deck/lawcode.sh > deck/LawCode.bend"; exit 1; }
+          touch $out
+        '';
+        inherit www;
         # the committed pins are what crl writes from the committed manifests
         pins = pkgs.runCommand "crl-pins" { nativeBuildInputs = [ crl tools ]; } ''
           for r in ${toString topology.releases}; do

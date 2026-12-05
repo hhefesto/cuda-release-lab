@@ -1,0 +1,179 @@
+import Base
+import ./Doc.bend as D
+import ./Nav.bend as N
+import ./LawCode.bend as LC
+import ./Drills.bend as Dr
+
+# The deck: a CUDA release lab, for NVIDIA's Kitmaker team (JR2029346,
+# "Senior Software Engineer, Nix Packaging and Release Automation"). Every
+# claim says what kind it is (done, proved, tested, measured, claimed, open,
+# lead, decided) and where it comes from; what has not run says so.
+
+def repo(+s: String) -> String:
+  "cuda-release-lab (github.com/hhefesto/cuda-release-lab), " ++ s
+
+def run(+s: String) -> String:
+  "the lab's run on olimpo (nix build .#checks.x86_64-linux.lab; result/drills/), " ++ s
+
+def job() -> String:
+  "NVIDIA, JR2029346 (nvidia.wd5.myworkdayjobs.com; discourse.nixos.org/t/81349)"
+
+def s.title() -> D.Slide:
+  D.Slide{"cuda-release-lab · 2026-12-05", "CUDA releases, from NVIDIA's manifest to a signed Nix cache, decided in Bend", [
+    D.P{"A release pipeline for CUDA in Nix, the job's subject, built small and run whole: NVIDIA's own redist manifests (CUDA 13.4.3 and 13.5.0) go through a watcher, pins, two builders, a signed binary cache and a client that compiles a kernel with nvcc. Seven NixOS VMs on one workstation, on a network with no route out: nothing rented, no remote server. Every decision the pipeline makes (is this release newer, does the tarball match its manifest, did both builders agree, does this toolkit run on that driver, may the channel move) is a function in Bend with laws, proven and rechecked by a Lean-verified kernel; Nix and shell only fetch, build, copy and serve."},
+    D.Cards{[
+      D.Card{"7 VMs", "redist, forge, ci, build1, build2, cache, client: one NixOS test, on olimpo (no /dev/kvm: QEMU emulates)", D.KDone{}, repo("nix/lab.nix, infra/topology.nix")},
+      D.Card{Dr.cards.drills(), "drills run in the VMs, each a must-fail with its real output (slides 9-10)", D.KMeasured{}, run(Dr.when())},
+      D.Card{"43", "laws of the release logic, proven in Bend and rechecked by BendTT's kernel (--verdict)", D.KProved{}, repo("LAWS.bend, PROOF.bend, spec/Release.bend")},
+      D.Card{"same NAR", "CUDA 13.5.0 toolkit built twice: sha256-pnZEVodZ…/t0= both times (nix build --rebuild)", D.KMeasured{}, repo("nix/toolkit.nix; olimpo, 2026-12-05")}]},
+    D.Claim{D.KDecided{}, "\"no rented or remote server (all in a net of local VMs)\"; and, olimpo's BIOS having virtualization off: \"work with what you currently have\".", "the owner, 2026-12-05"},
+    D.Note{"Each claim is marked: done (built and committed), proved (Bend's checker and the BendTT kernel accept it), tested (a check that runs), measured (a run's output, quoted), claimed (a document says so), open, lead (proposed), decided. Keys: → or space for next, ← back, a for all slides."}]}
+
+def s.job() -> D.Slide:
+  D.Slide{"The job", "What the posting asks, and the part of the lab that shows it", [
+    D.Tbl{["the posting asks for", "the lab"], [
+      ["Nix packages for the CUDA Toolkit, cuDNN and TensorRT: dependencies, compatibility, reproducibility", "`nix/toolkit.nix`: a toolkit (nvcc, cudart, crt, nvvm, cccl, cuobjdump) built from NVIDIA's linux-x86_64 tarballs, each fixed by its manifest's sha256; ELF files patched to the store (libcuda.so.1, the driver's, the one library allowed missing); two builds compared byte for byte."],
+      ["Automation from a new release to a generated, tested and delivered package", "`crl cycle` on `ci`: sees a new release on `redist`, diffs its manifest, checks every tarball, writes the pins (`pins/X.Y.Z.nix`) and pushes them to `forge`, builds on both builders, compiles the sample, checks the driver, and only then moves the channel on `cache`."],
+      ["Clear diagnostics, recovery from failures", "Five drills (slides 9-10): a wrong hash, a toolkit too new for a driver, two builders that disagree, an unsigned path, a rollback, each with the message it prints, word for word. Every gate names what failed and why."],
+      ["Binary caches and artifact repositories", "`cache`: harmonia signing with the lab's key; the client takes nothing else. The channel (current, history) is a file the cache serves, moved only by `crl`."],
+      ["CUDA driver and runtime compatibility", "`compat` in `spec/Release.bend`: NVIDIA's minor version compatibility (13.x on R580 and newer) and each release's own driver branch, from NVIDIA's manifests, with laws."],
+      ["Contributing upstream to nixpkgs", "The pins are NVIDIA's manifests in nixpkgs' own vocabulary (`redistrib_X.Y.Z.json`, the same files nixpkgs keeps); the lab's base is the nixpkgs olimpo runs, whose `cudaPackages` already has 13.5. No PR is opened without the owner's OK."]],
+      job()},
+    D.Claim{D.KClaimed{}, "The posting: remote US, 12+ years, strong nixpkgs experience; binary caches and CUDA driver/runtime compatibility named as pluses. One listing gave Nov 23, 2026 as the date applications were accepted until: whether it is still open is not checked here.", job()}]}
+
+def s.flow() -> D.Slide:
+  D.Slide{"The flow", "A release, from NVIDIA's site to a client's nvcc", [
+    D.Anim{"flow", 4n, 2n,
+      [D.Band{0n, 1n, "NVIDIA", D.ZWorld{}}, D.Band{1n, 2n, "the lab's pipeline", D.ZGate{}}, D.Band{3n, 1n, "delivery", D.ZProd{}}], [
+      D.Stop{0n, 0n, "redist", "manifests, tarballs", D.ZWorld{}},
+      D.Stop{1n, 0n, "ci", "crl cycle (Bend)", D.ZGate{}},
+      D.Stop{2n, 0n, "forge", "git: the pins", D.ZDev{}},
+      D.Stop{1n, 1n, "build1", "nix-store --realise", D.ZStage{}},
+      D.Stop{2n, 1n, "build2", "the same derivation", D.ZStage{}},
+      D.Stop{3n, 0n, "cache", "harmonia, signed", D.ZData{}},
+      D.Stop{3n, 1n, "client", "driver R580; nvcc", D.ZProd{}}], [
+      D.Hop{0n, 1n, "manifest", "NVIDIA publishes CUDA 13.5.0: `redistrib_13.5.0.json` and its tarballs appear on redist. `crl cycle` sees a release newer than the channel's, reads the manifest (six packages), says what changed, fetches every tarball and checks each against its manifest's sha256. A wrong one stops the release here (drill 1).", D.Lands{}},
+      D.Hop{1n, 2n, "pins", "`crl pins` writes `pins/13.5.0.nix` from the manifest; ci commits it and pushes it to forge: the builders build from it.", D.Lands{}},
+      D.Hop{1n, 3n, "build", "Over ssh, build1 realises the toolkit's derivation: its fixed-output fetches go to redist (the tarballs are not in its store), then the tree is unpacked and patched.", D.Lands{}},
+      D.Hop{1n, 4n, "build", "build2 does the same at the same time. ci compares the two outputs' NAR hashes: different bytes stop the release (drill 3). build1 also compiles the sample with the new nvcc.", D.Lands{}},
+      D.Hop{3n, 5n, "promote", "Every gate passed and the release is newer: `crl` moves the channel. The cache copies the toolkit from build1 and signs it with the lab's key as it serves it.", D.Lands{}},
+      D.Hop{5n, 6n, "signed", "The client reads the channel, checks the toolkit against its driver (13.5 on R580: minor version compatibility), fetches it with signatures required, and compiles a kernel to sm_90 SASS.", D.Lands{}},
+      D.Hop{4n, 6n, "unsigned", "build2's harmonia signs nothing: the client refuses its paths (drill 4).", D.Refused{}}],
+      repo("nix/lab.nix, spec/crl.bend")},
+    D.Claim{D.KMeasured{}, "This flow ran: CUDA 13.4.3, then 13.5.0, went through it in the VMs (slide 8).", run(Dr.when())}]}
+
+def s.topology() -> D.Slide:
+  D.Slide{"The machines", "One source of truth: `infra/topology.nix`", [
+    D.P{"The releases the lab carries, the packages it builds, the clients' driver and the seven machines are written once. `flake.nix` builds the toolkits and checks the pins from it; `nix/lab.nix` makes the VMs and the configs `crl` reads from it."},
+    D.Pre{"{ releases = [ \"13.4.3\" \"13.5.0\" ];             # NVIDIA's manifests, redist/redistrib_X.Y.Z.json\n  packages = [ \"cccl\" \"cuda_crt\" \"cuda_cudart\" \"cuda_cuobjdump\" \"cuda_nvcc\" \"libnvvm\" ];\n  clientDriver = \"580.95.05\";                     # checked by compat (spec/Release.bend)\n  vms = { redist = ...; forge = ...; ci = ...; build1 = ...; build2 = ...; cache = ...; client = ...; };\n}"},
+    D.Tbl{["VM", "RAM", "what it runs"], [
+      ["redist", "512 MiB", "nginx: NVIDIA's layout, `redistrib_X.Y.Z.json` beside `<pkg>/linux-x86_64/<tarball>`; `redist-publish` puts a release on it (or a tampered one)."],
+      ["forge", "512 MiB", "git daemon: the lab's upstream; ci pushes each release's pins."],
+      ["ci", "1 GiB", "`crl cycle`, `crl build`, `crl back`: the pipeline, in Bend (`spec/crl.bend`)."],
+      ["build1, build2", "1.5 GiB each", "Nix builders over ssh: `lab-build` clones forge, evaluates `nix/build.nix` with the release's pins (nixpkgs and the build tools are in their stores; the tarballs and the toolkit are not), and builds; harmonia, unsigned."],
+      ["cache", "1 GiB", "harmonia signing with `lab-cache-1`; nginx serves the channel (`current`, `history`)."],
+      ["client", "1.5 GiB", "`crl client`: takes only paths signed by `lab-cache-1` (`require-sigs`), checks its driver, compiles with nvcc."]],
+      repo("infra/topology.nix, nix/lab.nix")},
+    D.Claim{D.KDecided{}, "No KVM: olimpo's BIOS has SVM off (\"SVM disabled (by BIOS)\" in its kernel log), so QEMU emulates every instruction (TCG). The lab runs anyway, slowly; turning SVM on in the BIOS speeds it up with no change to the lab.", "olimpo's journalctl -k, 2026-12-05; the owner: \"work with what you currently have\""}]}
+
+def s.package() -> D.Slide:
+  D.Slide{"The package", "A toolkit from NVIDIA's tarballs: `nix/toolkit.nix`", [
+    D.P{"The pins (`pins/13.5.0.nix`) are what `crl pins` writes from NVIDIA's manifest: for each package its version, its path under NVIDIA's redist, its sha256 and size. The toolkit fetches each tarball by that hash (from NVIDIA's site, or from the lab's redist: the hash fixes the bytes either way), unpacks all six into one tree, the layout `nvcc.profile` expects, patches every ELF file to the Nix store, and wraps nvcc with its host compiler."},
+    D.Pre{Dr.pins()},
+    D.Tbl{["step", "what went wrong first, and the fix"], [
+      ["link", "`ld: cannot find -lcudadevrt`, `-lcudart_static`: `nvcc.profile` links from `lib64`, the tarballs ship `lib`. The fix: `ln -s lib $out/lib64`."],
+      ["patch", "`autoPatchelfHook` finds every library in the store but one: `libcuda.so.1`, the driver's, which comes from the machine at run time; the only `autoPatchelfIgnoreMissingDeps`."],
+      ["licence", "CUDA is unfree: allowed for the lab's toolkit by name (`allowUnfreePredicate`), nothing else."]],
+      repo("nix/toolkit.nix; the first build's log, olimpo 2026-12-05")},
+    D.Pre{Dr.sample()},
+    D.Claim{D.KMeasured{}, "Built on olimpo for 13.4.3 and 13.5.0: nvcc reports release 13.4, V13.4.92 and release 13.5, V13.5.37, compiles the sample to sm_90 SASS (cuobjdump lists two sm_90 cubins), and the binary starts: with no GPU and no driver it reports cudart 13050, driver 0. A rebuild of the 13.5.0 toolkit gave the same NAR hash.", repo("nix/sample.nix; .#sample-13_5_0, .#sample-13_4_3, nix build --rebuild .#toolkit-13_5_0")}]}
+
+def s.compat() -> D.Slide:
+  D.Slide{"Compatibility", "Does this toolkit run on that driver? NVIDIA's rules, as a function", [
+    D.P{"Minor version compatibility: an application built with any CUDA 13.x runs on a driver of branch 580 or newer, with a limited feature set (PTX newer than the driver can't be JIT-compiled, so it must carry SASS for its GPU). A toolkit's own features need its own branch. `compat` answers full, minor, or refused, with the reason, and the client checks it before it fetches anything."},
+    D.Tbl{["CUDA", "its own driver", "the oldest it runs on", "where from"], [
+      ["13.5", "620.70.06 (R620)", "580.65.06", "nixpkgs' copy of NVIDIA's driver manifest redistrib_620.70.06.json (cuda_compat, cuda_variant 13.5)"],
+      ["13.4", "615.71.10 (R615)", "580.65.06", "redistrib_615.71.10.json (cuda_compat, cuda_variant 13.4)"],
+      ["13.3", "610.43.02", "580.65.06", "redistrib_13.3.1.json, nvidia_driver"],
+      ["13.2", "595.71.05", "580.65.06", "redistrib_13.2.2.json, nvidia_driver"],
+      ["13.1", "590.48.01", "580.65.06", "redistrib_13.1.2.json, nvidia_driver"],
+      ["13.0", "580.65.06", "580.65.06", "CUDA 13.0 release notes (13.0 GA)"],
+      ["12.x", "", "525.60.13", "CUDA compatibility guide (minor version compatibility)"]],
+      "NVIDIA's manifests as nixpkgs keeps them (pkgs/development/cuda-modules/_cuda/manifests, nixpkgs c555305); docs.nvidia.com/deploy/cuda-compatibility"},
+    D.Pre{"$ crl compat 13.5.37 620.70.06\nCUDA 13.5.37 on driver 620.70.06: full: every feature of the toolkit\n$ crl compat 13.5.37 580.95.05\nCUDA 13.5.37 on driver 580.95.05: minor version compatibility only: driver 580.95.05 is older than 620.70.06, CUDA 13.5's own; ship SASS for the GPU (newer PTX can't be JIT-compiled)\n$ crl compat 13.5.37 575.57.08                      # exit 1\nCUDA 13.5.37 on driver 575.57.08: REFUSED: driver 575.57.08 is older than 580.65.06, the oldest that runs CUDA 13.x"},
+    D.Claim{D.KProved{}, "Seven laws pin the rules down on NVIDIA's own versions: 13.5 on R620 full, 13.4 on R620 full, 13.5 on R580 minor, 13.5 on R575 refused, 12.9 on R575 minor, an unknown major refused, a driver that isn't a version refused (slide 7).", repo("LAWS.bend")},
+    D.Claim{D.KMeasured{}, "The three lines above: crl, compiled from spec/crl.bend, on olimpo.", repo("spec/crl.bend; olimpo, 2026-12-05")}]}
+
+def laws.head() -> List<&2, String>:
+  ["law", "it says", "what it keeps from happening"]
+
+def s.laws() -> D.Slide:
+  D.Slide{"The laws", "Every decision, as a law: click one for its code", [
+    D.P{"`LAWS.bend` states them, `PROOF.bend` proves them, and `bend PROOF.bend --verdict` checks the proofs twice, the second time with BendTT's kernel, which has a proof in Lean. Most are facts about NVIDIA's real versions, checked by computing both sides; four hold for every input."},
+    D.Laws{laws.head(), [
+      D.Law{"failed_gate_holds", "For every gate, reason, other gates and versions: a release whose first gate failed is held.", "A failure can't be outvoted: no number of passing gates promotes a release with a failed one.", LC.failed_gate_holds()},
+      D.Law{"unsigned_refused", "For every list of trusted keys: an unsigned path is refused.", "Trusting more keys never lets an unsigned path in.", LC.unsigned_refused()},
+      D.Law{"every_failure_named", "A held release lists every failed gate, in order, with its reason.", "The diagnostic is the whole story: no failure is hidden behind the first.", LC.every_failure_named()},
+      D.Law{"same_release_holds", "The channel doesn't move to the release it already has.", "Running the pipeline twice changes nothing.", LC.same_release_holds()},
+      D.Law{"older_release_holds", "The channel doesn't move to an older release.", "A stale or replayed manifest can't take the channel back; only `crl back` can.", LC.older_release_holds()},
+      D.Law{"all_pass_newer_promotes", "Every gate passed and the release is newer: promote.", "A good release isn't held for nothing.", LC.all_pass_newer_promotes()},
+      D.Law{"rollback_to_previous", "A rollback goes to the release before the current one.", "Recovery is one step, to a release that was good.", LC.rollback_to_previous()},
+      D.Law{"no_rollback_from_first", "With one release, there is nothing to roll back to: hold.", "A rollback can't empty the channel.", LC.no_rollback_from_first()},
+      D.Law{"wrong_hash_fails", "A tarball whose sha256 differs from its manifest's fails, with both hashes.", "A changed file on the mirror is caught before anything is built from it.", LC.wrong_hash_fails()},
+      D.Law{"missing_file_fails", "A package with no file on the mirror fails.", "A half-published release can't pass.", LC.missing_file_fails()},
+      D.Law{"different_nar_not", "Two builds with different NAR hashes fail, naming both.", "Nothing reaches the cache that only one machine can make.", LC.different_nar_not()},
+      D.Law{"changes_13_4_to_13_5", "A new manifest's changes: bumped, kept, added and dropped, package by package.", "The release note is computed, not written.", LC.changes_13_4_to_13_5()},
+      D.Law{"back_is_seen", "A manifest that takes a package back to an older version is seen.", "A downgrade inside a release can't slip through as a bump.", LC.back_is_seen()},
+      D.Law{"ten_after_nine", "13.10 comes after 13.9: versions order as numbers, not as text.", "The watcher won't think 13.10 is older than 13.9.", LC.ten_after_nine()},
+      D.Law{"r575_refuses_13", "CUDA 13.5 on driver 575.57.08 (a 12.x branch): refused.", "No client is handed a toolkit its driver can't run.", LC.r575_refuses_13()},
+      D.Law{"r580_runs_13_5_minor", "CUDA 13.5 on driver 580.95.05: minor version compatibility only.", "The limit (SASS needed, no newer PTX) is said, not hidden.", LC.r580_runs_13_5_minor()},
+      D.Law{"own_driver_full", "CUDA 13.5 on its own driver, 620.70.06: full.", "The table matches NVIDIA's manifests.", LC.own_driver_full()},
+      D.Law{"signer_of_path_info", "The signer is read from `nix path-info --sigs`'s line.", "The client's check reads the real signature, not a guess.", LC.signer_of_path_info()}],
+      repo("LAWS.bend, PROOF.bend, spec/Release.bend")},
+    D.Claim{D.KProved{}, "All 43 laws: `bend PROOF.bend --verdict` prints ALL PROOFS CHECK. A law changed to a false claim (13.5 on R575 as minor) makes it print SOME PROOFS FAIL, naming it: the laws are computed, not assumed.", repo("checks.proofs; the negative check run on olimpo, 2026-12-05")}]}
+
+def s.run() -> D.Slide:
+  D.Slide{"The run", "Two releases through the seven VMs", [
+    D.P{"The NixOS test boots the seven VMs, publishes CUDA 13.4.3 on redist, runs `crl cycle` on ci and then the client; then the same for 13.5.0, after drill 1 (slide 9). Below: 13.5.0 going through, and the client taking it. The output is the run's own, cut only where it says so."},
+    D.Pre{Dr.release()},
+    D.Pre{Dr.client()},
+    D.Tbl{["step", "time"], Dr.times(), run(Dr.when())},
+    D.Claim{D.KMeasured{}, "Times are under QEMU's emulation (no KVM), the slowest way this lab can run.", run(Dr.when())}]}
+
+def s.drills() -> D.Slide:
+  D.Slide{"Drills", "Must-fail: each failure, and what the pipeline says", [
+    D.P{"Each drill makes one thing go wrong on purpose. The test asserts it fails, and how; the output is the VMs' own."},
+    D.Pre{Dr.d1()},
+    D.Pre{Dr.d3()},
+    D.Claim{D.KMeasured{}, "Drill 1: CUDA 13.5.0 published with one byte added to cuda_crt's tarball: held before anything was built; the channel stayed on 13.4.3. Drill 2: the client with an R575 driver refuses 13.5 before fetching it.", run(Dr.when())}]}
+
+def s.drills2() -> D.Slide:
+  D.Slide{"Drills", "Builders that disagree, an unsigned path, a rollback", [
+    D.Pre{Dr.d4()},
+    D.Pre{Dr.d5()},
+    D.Pre{Dr.d6()},
+    D.Claim{D.KMeasured{}, "Drill 3: a derivation that writes the time into its output, built on both builders: the NAR hashes differ and the gate names both. Drill 4: build2's unsigned harmonia: Nix refuses the path. Drill 5: `crl back` takes the channel from 13.5.0 to 13.4.3, and the client follows.", run(Dr.when())},
+    D.Claim{D.KOpen{}, "Not yet a drill: a library missing from a closure (a broken RPATH caught by a check, not at run time on a GPU machine).", repo("PLAN.md")}]}
+
+def s.limits() -> D.Slide:
+  D.Slide{"Limits", "What this lab is not", [
+    D.Ul{[
+      "No GPU: the sample compiles to SASS and starts, but no kernel runs; `compat` is NVIDIA's rules as data, not a test on hardware.",
+      "No KVM: QEMU emulates (olimpo's SVM is off in the BIOS). Every time on these slides is the slow case.",
+      "The builders evaluate the lab's own `nix/build.nix` against a pinned nixpkgs with the forge's pins, not a nixpkgs PR branch: the toolkit is the lab's small derivation, not `cudaPackages`.",
+      "Six packages of NVIDIA's ~40 per release; no cuDNN or TensorRT yet (their manifests are the same shape: `redistrib_9.27.0.json`, `redistrib_11.4.0.json` in nixpkgs).",
+      "The lab's keys are made at build time and are not secret: a lab key, never used elsewhere."]},
+    D.Claim{D.KLead{}, "Next: cuDNN and TensorRT through the same cycle, with their own compatibility rows; the missing-library drill; the same cycle against nixpkgs' own `cudaPackages`, as a PR branch would be; KVM.", repo("PLAN.md")}]}
+
+def s.colophon() -> D.Slide:
+  D.Slide{"This deck", "Made with bend-frp", [
+    D.P{"The slides are data in Bend (`deck/Deck.bend`); bend-frp runs the page; the navigation is a small pure machine (`Nav.bend`), the same as directo-devops.hhefesto.dev's. The drills' outputs are copied from the lab's run (`deck/Drills.bend`). Each law's code is generated from the lab's sources (`deck/lawcode.sh`), and `nix flake check` fails while it is out of date."},
+    D.Links{[D.Link{"github.com/hhefesto/cuda-release-lab", "https://github.com/hhefesto/cuda-release-lab"}, D.Link{"directo-devops.hhefesto.dev (the same kind of deck, for directo's infrastructure)", "https://directo-devops.hhefesto.dev/"}]},
+    D.Claim{D.KProved{}, "The deck's own laws: moving never changes the number of slides, next then back returns where you were, the keys and addresses mean what this page says, every claim, table, card and animation names a source, and every animation can be drawn. `bend PROOF.bend --verdict` in deck/ prints ALL PROOFS CHECK.", repo("deck/LAWS.bend, deck/PROOF.bend")}]}
+
+def deck() -> List<&2, D.Slide>:
+  [s.title(), s.job(), s.flow(), s.topology(), s.package(), s.compat(), s.laws(), s.run(), s.drills(), s.drills2(), s.limits(), s.colophon()]
+
+# How many slides, less one: the position a deck starts at is N.start of it.
+def last() -> Nat:
+  Nat.sub(List.length(&2, D.Slide, deck()), 1n)

@@ -67,6 +67,12 @@ def Laws.missing_file_fails():
 def Laws.same_nar_reproducible():
   {==}
 
+def Laws.no_nar_not():
+  {==}
+
+def Laws.nvcc_of_manifest():
+  {==}
+
 def Laws.different_nar_not():
   {==}
 
@@ -122,6 +128,12 @@ def Laws.signer_of_path_info():
   {==}
 
 def Laws.unsigned_path_info():
+  {==}
+
+def Laws.out_path_is_last_line():
+  {==}
+
+def Laws.what_nix_will_build():
   {==}
 
 def Laws.no_rollback_from_first():

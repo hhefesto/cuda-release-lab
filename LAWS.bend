@@ -101,6 +101,12 @@ law missing_file_fails:
 law same_nar_reproducible:
   {R.repro("cuda_nvcc", "sha256-a", "sha256-a") == R.Ok{"reproducible cuda_nvcc"} : R.Gate}
 
+law no_nar_not:
+  {R.gates.why([R.repro("cuda_nvcc", "", "sha256-a")]) == ["reproducible cuda_nvcc: no NAR hash from build1"] : List<&2, String>}
+
+law nvcc_of_manifest:
+  {R.man.version("cuda_nvcc", new13_5()) == "13.5.37" : String}
+
 law different_nar_not:
   {R.gates.why([R.repro("cuda_nvcc", "sha256-a", "sha256-b")]) ==
     ["reproducible cuda_nvcc: build1 gave sha256-a, build2 gave sha256-b"] : List<&2, String>}
@@ -179,6 +185,12 @@ law signer_of_path_info:
 
 law unsigned_path_info:
   {R.signed.by(R.signer("/nix/store/abc-cuda-lab-toolkit-13.5.0\n")) == None{} : Maybe<&2, String>}
+
+law out_path_is_last_line:
+  {R.last.line("/nix/store/abc-x.drv\n/nix/store/def-cuda-lab-toolkit-13.5.0\n\n") == "/nix/store/def-cuda-lab-toolkit-13.5.0" : String}
+
+law what_nix_will_build:
+  {R.line.with("will be built", String.lines("lab-build: toolkit\nthis derivation will be built:\n  /nix/store/x.drv\n")) == "this derivation will be built:" : String}
 
 law no_rollback_from_first:
   {R.move.is_hold(R.rollback(["13.4.3"])) == True{} : Bool}
