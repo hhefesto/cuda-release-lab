@@ -19,9 +19,9 @@ The deck: https://cuda-release-lab.hhefesto.dev (`deck/`, a bend-frp page).
 | `nix/sample.nix`, `sample/hello.cu` | nvcc compiles a kernel to sm_90 SASS; cuobjdump; the binary starts |
 | `spec/Release.bend` | the decisions: versions, manifests, changes, pins, gates, compatibility, signatures, the channel |
 | `spec/crl.bend` | `crl`, the lab's one command (`cycle`, `build`, `back`, `client`, and the pure ones) |
-| `LAWS.bend`, `PROOF.bend` | 43 laws and their proofs (`bend PROOF.bend --verdict`) |
+| `LAWS.bend`, `PROOF.bend` | 44 laws and their proofs (`bend PROOF.bend --verdict`) |
 | `nix/lab.nix` | the VMs and the drills, as a NixOS test |
-| `deck/` | the deck |
+| `deck/` | the deck; `deck/Drills.bend` is the run's output, written by `bend deck/DrillsGen.bend RESULT pins/13.5.0.nix SAMPLE WHEN` |
 
 ## The machines
 

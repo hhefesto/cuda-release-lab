@@ -24,8 +24,8 @@ def s.title() -> D.Slide:
     D.Cards{[
       D.Card{"7 VMs", "redist, forge, ci, build1, build2, cache, client: one NixOS test, on olimpo (no /dev/kvm: QEMU emulates)", D.KDone{}, repo("nix/lab.nix, infra/topology.nix")},
       D.Card{Dr.cards.drills(), "drills run in the VMs, each a must-fail with its real output (slides 9-10)", D.KMeasured{}, run(Dr.when())},
-      D.Card{"43", "laws of the release logic, proven in Bend and rechecked by BendTT's kernel (--verdict)", D.KProved{}, repo("LAWS.bend, PROOF.bend, spec/Release.bend")},
-      D.Card{"same NAR", "CUDA 13.5.0 toolkit built twice: sha256-pnZEVodZ…/t0= both times (nix build --rebuild)", D.KMeasured{}, repo("nix/toolkit.nix; olimpo, 2026-12-05")}]},
+      D.Card{"44", "laws of the release logic, proven in Bend and rechecked by BendTT's kernel (--verdict)", D.KProved{}, repo("LAWS.bend, PROOF.bend, spec/Release.bend")},
+      D.Card{"3 × same NAR", "each toolkit (13.4.3, 13.5.0) built on olimpo, build1 and build2: one NAR hash per release, three builds each", D.KMeasured{}, run(Dr.when() ++ "; nix path-info on olimpo")}]},
     D.Claim{D.KDecided{}, "\"no rented or remote server (all in a net of local VMs)\"; and, olimpo's BIOS having virtualization off: \"work with what you currently have\".", "the owner, 2026-12-05"},
     D.Note{"Each claim is marked: done (built and committed), proved (Bend's checker and the BendTT kernel accept it), tested (a check that runs), measured (a run's output, quoted), claimed (a document says so), open, lead (proposed), decided. Keys: → or space for next, ← back, a for all slides."}]}
 
@@ -86,7 +86,11 @@ def s.package() -> D.Slide:
       ["licence", "CUDA is unfree: allowed for the lab's toolkit by name (`allowUnfreePredicate`), nothing else."]],
       repo("nix/toolkit.nix; the first build's log, olimpo 2026-12-05")},
     D.Pre{Dr.sample()},
-    D.Claim{D.KMeasured{}, "Built on olimpo for 13.4.3 and 13.5.0: nvcc reports release 13.4, V13.4.92 and release 13.5, V13.5.37, compiles the sample to sm_90 SASS (cuobjdump lists two sm_90 cubins), and the binary starts: with no GPU and no driver it reports cudart 13050, driver 0. A rebuild of the 13.5.0 toolkit gave the same NAR hash.", repo("nix/sample.nix; .#sample-13_5_0, .#sample-13_4_3, nix build --rebuild .#toolkit-13_5_0")}]}
+    D.Claim{D.KMeasured{}, "Built on olimpo for 13.4.3 and 13.5.0: nvcc reports release 13.4, V13.4.92 and release 13.5, V13.5.37, compiles the sample to sm_90 SASS (cuobjdump lists two sm_90 cubins), and the binary starts: with no GPU and no driver it reports cudart 13050, driver 0. A rebuild of the 13.5.0 toolkit gave the same NAR hash.", repo("nix/sample.nix; .#sample-13_5_0, .#sample-13_4_3, nix build --rebuild .#toolkit-13_5_0")},
+    D.Tbl{["toolkit", "olimpo (the host)", "build1 (a VM)", "build2 (a VM)"], [
+      ["13.4.3", "sha256:11psb4zh…xald6ab", "sha256:11psb4zh…xald6ab", "sha256:11psb4zh…xald6ab"],
+      ["13.5.0", "sha256:1pgy9b93…hxb48xm6", "sha256:1pgy9b93…hxb48xm6", "sha256:1pgy9b93…hxb48xm6"]],
+      run(Dr.when() ++ "; olimpo's nix path-info, converted to nix32")}]}
 
 def s.compat() -> D.Slide:
   D.Slide{"Compatibility", "Does this toolkit run on that driver? NVIDIA's rules, as a function", [
@@ -109,7 +113,7 @@ def laws.head() -> List<&2, String>:
 
 def s.laws() -> D.Slide:
   D.Slide{"The laws", "Every decision, as a law: click one for its code", [
-    D.P{"`LAWS.bend` states them, `PROOF.bend` proves them, and `bend PROOF.bend --verdict` checks the proofs twice, the second time with BendTT's kernel, which has a proof in Lean. Most are facts about NVIDIA's real versions, checked by computing both sides; four hold for every input."},
+    D.P{"`LAWS.bend` states them, `PROOF.bend` proves them, and `bend PROOF.bend --verdict` checks the proofs twice, the second time with BendTT's kernel, which has a proof in Lean. Most are facts about NVIDIA's real versions, checked by computing both sides; two hold for every input (the first two below)."},
     D.Laws{laws.head(), [
       D.Law{"failed_gate_holds", "For every gate, reason, other gates and versions: a release whose first gate failed is held.", "A failure can't be outvoted: no number of passing gates promotes a release with a failed one.", LC.failed_gate_holds()},
       D.Law{"unsigned_refused", "For every list of trusted keys: an unsigned path is refused.", "Trusting more keys never lets an unsigned path in.", LC.unsigned_refused()},
@@ -130,7 +134,7 @@ def s.laws() -> D.Slide:
       D.Law{"own_driver_full", "CUDA 13.5 on its own driver, 620.70.06: full.", "The table matches NVIDIA's manifests.", LC.own_driver_full()},
       D.Law{"signer_of_path_info", "The signer is read from `nix path-info --sigs`'s line.", "The client's check reads the real signature, not a guess.", LC.signer_of_path_info()}],
       repo("LAWS.bend, PROOF.bend, spec/Release.bend")},
-    D.Claim{D.KProved{}, "All 43 laws: `bend PROOF.bend --verdict` prints ALL PROOFS CHECK. A law changed to a false claim (13.5 on R575 as minor) makes it print SOME PROOFS FAIL, naming it: the laws are computed, not assumed.", repo("checks.proofs; the negative check run on olimpo, 2026-12-05")}]}
+    D.Claim{D.KProved{}, "All 44 laws: `bend PROOF.bend --verdict` prints ALL PROOFS CHECK. A law changed to a false claim (13.5 on R575 as minor) makes it print SOME PROOFS FAIL, naming it: the laws are computed, not assumed.", repo("checks.proofs; the negative check run on olimpo, 2026-12-05")}]}
 
 def s.run() -> D.Slide:
   D.Slide{"The run", "Two releases through the seven VMs", [

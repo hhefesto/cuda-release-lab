@@ -64,7 +64,7 @@ code, and every claim tagged measured / tested / proved / open with its source.
 | L0 | this plan; feasibility (nixpkgs pin has cudaPackages 13.5) | done |
 | L1 | topology.nix, the VM network up, `redist` mirror with a small set (cudart, crt, nvcc, nvvm, cccl, cuobjdump) | done, under TCG (the owner, 12-05: "work with what you currently have") |
 | L2 | Bend watcher + generator (`crl`), `forge`, `ci`, builders, `cache`, `client` | done |
-| L3 | Bend spec and laws (`spec/Release.bend`, 43 laws, --verdict), the gates in `crl cycle` | done |
+| L3 | Bend spec and laws (`spec/Release.bend`, 44 laws, --verdict), the gates in `crl cycle` | done |
 | L4 | drills, their outputs recorded (`nix build .#checks.x86_64-linux.lab`, result/drills/) | five of six; the missing-library drill open |
 | L5 | deck (`deck/`, cuda-release-lab.hhefesto.dev) | done |
 
