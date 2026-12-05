@@ -1,0 +1,91 @@
+{
+  description = "cuda-release-lab: CUDA releases from NVIDIA's redist manifests to a signed binary cache, on a network of local NixOS VMs, decided in Bend";
+
+  # the lab's nixpkgs: the one olimpo runs (cudaPackages 13.5 in it), for
+  # the VMs, the toolkit's build tools and the comparison with nixpkgs
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/c555305170f8bdcc9d420912c04cdf3d6d61d08c";
+  # bend-frp brings the pinned Bend (2.0.39, with BendTT for --verdict)
+  inputs.bend-frp.url = "github:hhefesto/bend-frp";
+
+  outputs =
+    { self, nixpkgs, bend-frp }:
+    let
+      system = "x86_64-linux";
+      # CUDA is unfree: allowed here, for these packages only
+      pkgs = import nixpkgs {
+        inherit system;
+        config.allowUnfreePredicate = p: builtins.elem (nixpkgs.lib.getName p) [ "cuda-lab-toolkit" ];
+      };
+      lib = nixpkgs.lib;
+      bend = bend-frp.packages.${system}.bend;
+      topology = import ./infra/topology.nix;
+
+      fs = lib.fileset;
+      spec = fs.toSource {
+        root = ./.;
+        fileset = fs.unions [
+          ./spec
+          ./LAWS.bend
+          ./PROOF.bend
+        ];
+      };
+
+      # crl: spec/crl.bend compiled (bend -o, through clang)
+      crl = pkgs.runCommandCC "crl"
+        {
+          nativeBuildInputs = [
+            bend
+            pkgs.clang
+          ];
+        }
+        ''
+          export HOME=$TMPDIR BEND_NO_TELEMETRY=1
+          cp -r ${spec} w && chmod -R u+w w && cd w
+          mkdir -p $out/bin
+          bend spec/crl.bend -o $out/bin/crl
+          $out/bin/crl compat 13.5.37 620.70.06 | grep -q full
+        '';
+
+      tools = pkgs.runCommand "crl-tools" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
+        mkdir -p $out/bin
+        cp ${./tools/manifest.sh} $out/bin/manifest.sh
+        chmod +x $out/bin/manifest.sh
+        wrapProgram $out/bin/manifest.sh --prefix PATH : ${lib.makeBinPath [ pkgs.jq ]}
+      '';
+
+      toolkitOf = release: pkgs.callPackage ./nix/toolkit.nix { pins = import (./pins + "/${release}.nix"); };
+      toolkits = lib.genAttrs topology.releases toolkitOf;
+      sampleOf = tk: pkgs.callPackage ./nix/sample.nix { toolkit = tk; };
+      attr = r: builtins.replaceStrings [ "." ] [ "_" ] r;
+    in
+    {
+      packages.${system} =
+        {
+          inherit crl tools bend;
+          default = crl;
+        }
+        // lib.mapAttrs' (r: tk: lib.nameValuePair "toolkit-${attr r}" tk) toolkits
+        // lib.mapAttrs' (r: tk: lib.nameValuePair "sample-${attr r}" (sampleOf tk)) toolkits;
+
+      checks.${system} = {
+        # the laws hold: Bend's checker, then BendTT's kernel
+        proofs = pkgs.runCommand "crl-proofs" { nativeBuildInputs = [ bend ]; } ''
+          export HOME=$TMPDIR BEND_NO_TELEMETRY=1
+          cp -r ${spec} w && chmod -R u+w w && cd w
+          bend PROOF.bend --verdict 2>&1 | tee $out
+          grep -q 'ALL PROOFS CHECK' $out
+        '';
+        # the committed pins are what crl writes from the committed manifests
+        pins = pkgs.runCommand "crl-pins" { nativeBuildInputs = [ crl tools ]; } ''
+          for r in ${toString topology.releases}; do
+            manifest.sh ${./redist}/redistrib_$r.json ${toString topology.packages} > m
+            crl pins m > p
+            diff -u ${./pins}/$r.nix p
+          done
+          touch $out
+        '';
+      };
+
+      formatter.${system} = pkgs.nixfmt;
+    };
+}
