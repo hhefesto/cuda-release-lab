@@ -53,8 +53,28 @@
         wrapProgram $out/bin/manifest.sh --prefix PATH : ${lib.makeBinPath [ pkgs.jq ]}
       '';
 
-      toolkitOf = release: pkgs.callPackage ./nix/toolkit.nix { pins = import (./pins + "/${release}.nix"); };
-      toolkits = lib.genAttrs topology.releases toolkitOf;
+      # a release's toolkit; mirror: where its tarballs come from (NVIDIA's
+      # site, or the lab's redist VM)
+      toolkitOf =
+        release: mirror:
+        pkgs.callPackage ./nix/toolkit.nix (
+          { pins = import (./pins + "/${release}.nix"); } // lib.optionalAttrs (mirror != null) { inherit mirror; }
+        );
+      toolkits = lib.genAttrs topology.releases (r: toolkitOf r null);
+
+      lab = pkgs.testers.runNixOSTest (
+        import ./nix/lab.nix {
+          inherit
+            pkgs
+            lib
+            topology
+            crl
+            tools
+            toolkitOf
+            sampleOf
+            ;
+        }
+      );
       sampleOf = tk: pkgs.callPackage ./nix/sample.nix { toolkit = tk; };
       attr = r: builtins.replaceStrings [ "." ] [ "_" ] r;
     in
@@ -63,11 +83,16 @@
         {
           inherit crl tools bend;
           default = crl;
+          # the lab's VMs, to start and work in by hand (its Python REPL:
+          # start_all(), ci.shell_interact(), ...)
+          lab = lab.driverInteractive;
         }
         // lib.mapAttrs' (r: tk: lib.nameValuePair "toolkit-${attr r}" tk) toolkits
         // lib.mapAttrs' (r: tk: lib.nameValuePair "sample-${attr r}" (sampleOf tk)) toolkits;
 
       checks.${system} = {
+        # the VMs and every drill (slow without /dev/kvm)
+        inherit lab;
         # the laws hold: Bend's checker, then BendTT's kernel
         proofs = pkgs.runCommand "crl-proofs" { nativeBuildInputs = [ bend ]; } ''
           export HOME=$TMPDIR BEND_NO_TELEMETRY=1

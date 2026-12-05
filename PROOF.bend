@@ -1,5 +1,7 @@
 # The proofs of LAWS.bend. Nothing here is trusted: `bend PROOF.bend` checks
-# every def, and `--verdict` again with BendTT's kernel.
+# every def, and `--verdict` again with BendTT's kernel. Every law here
+# holds by computation: each def is reflexivity ({==}), checked by running
+# both sides.
 
 import Base
 import ./spec/Release.bend as R
@@ -96,6 +98,30 @@ def Laws.every_failure_named():
   {==}
 
 def Laws.rollback_to_previous():
+  {==}
+
+def Laws.newest_in_index():
+  {==}
+
+def Laws.newest_of_nothing():
+  {==}
+
+def Laws.conf_value():
+  {==}
+
+def Laws.history_versions():
+  {==}
+
+def Laws.sums_with_full_paths():
+  {==}
+
+def Laws.failed_run_gate():
+  {==}
+
+def Laws.signer_of_path_info():
+  {==}
+
+def Laws.unsigned_path_info():
   {==}
 
 def Laws.no_rollback_from_first():

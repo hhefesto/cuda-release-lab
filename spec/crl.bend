@@ -110,6 +110,291 @@ def cmd.rollback(hist: String) -> IO(Unit):
     IO.print(R.move.show(m))
     exit.if(R.move.is_hold(m))
 
+# The lab's cycles: what the VMs run ------------------------------------------------
+#
+#   crl cycle CONF             (ci) a new release on redist through every gate
+#   crl build CONF NAME DRV OUT  (ci) DRV on both builders; OUT's NAR hashes compared
+#   crl back CONF              (ci) the channel back to the release before
+#   crl client CONF [DRIVER]   (client) the channel's toolkit: compat, fetch, compile
+#
+# CONF: "KEY VALUE..." lines (nix/lab.nix writes them)
+
+type Ran is Data:
+  Ran{code: U32, out: String, err: String}
+
+def got(r: Result<&1, &1, U32 & String, U32 & (String & String)>) -> Ran:
+  match r:
+    case Done{(code, (out, err))}:
+      Ran{code, out, err}
+    case Fail{(code, msg)}:
+      Ran{127, "", msg}
+
+def args.lin(xs: List<&2, String>) -> List<String>:
+  match xs:
+    case Nil{}:
+      Nil{}
+    case h <> t:
+      h <> args.lin(t)
+
+def run(prog: String, args: List<&2, String>, ms: U32) -> IO(Ran):
+  do IO<Ran>:
+    r : Result<&1, &1, U32 & String, U32 & (String & String)> <- Process.run(prog, args.lin(args), "", 268435456, ms)
+    return got(r)
+
+def ran.out(r: Ran) -> String:
+  match r:
+    case Ran{_, o, _}:
+      o
+
+def ran.ok(r: Ran) -> Bool:
+  match r:
+    case Ran{c, _, _}:
+      U32.is_eq(c, 0)
+
+def ran.gate(+n: String, r: Ran) -> R.Gate:
+  match r:
+    case Ran{c, o, e}:
+      R.gate.of(n, c, o ++ e)
+
+# ssh to a lab machine as root (the lab's key; nix/lab.nix)
+def ssh(+host: String, cmd: List<&2, String>, ms: U32) -> IO(Ran):
+  run("ssh", ("root@" ++ host) <> cmd, ms)
+
+def file.put.fin(p: File & Result<&1, &1, U32 & String, Unit>) -> IO(Unit):
+  match p:
+    case (f, w):
+      File.close(f)
+
+def file.put.go(r: Result<&1, &1, U32 & String, File>, text: String) -> IO(Unit):
+  match r:
+    case Done{f}:
+      do IO<Unit>:
+        p : File & Result<&1, &1, U32 & String, Unit> <- File.write(f, text)
+        file.put.fin(p)
+    case Fail{_}:
+      IO.pure(Unit, Unit{})
+
+def file.put(path: String, text: String) -> IO(Unit):
+  do IO<Unit>:
+    r : Result<&1, &1, U32 & String, File> <- File.open(path, "w")
+    file.put.go(r, text)
+
+def say(s: String) -> IO(Unit):
+  IO.print("crl: " ++ s)
+
+# every entry's tarball from the mirror into dir
+def fetch.all(+redist: String, +dir: String, es: List<&2, R.Entry>) -> IO(List<&2, R.Gate>):
+  match es:
+    case Nil{}:
+      IO.pure(List<&2, R.Gate>, Nil{})
+    case R.Entry{n, _, +p, _, _} <> t:
+      do IO<List<&2, R.Gate>>:
+        r : Ran <- run("curl", ["-sSf", "--create-dirs", "-o", dir ++ "/" ++ p, redist ++ "/" ++ p], 600000)
+        +g : R.Gate = ran.gate("fetch " ++ n, r)
+        rest : List<&2, R.Gate> <- fetch.all(redist, dir, t)
+        return g <> rest
+
+def paths(+dir: String, es: List<&2, R.Entry>) -> List<&2, String>:
+  match es:
+    case Nil{}:
+      Nil{}
+    case R.Entry{_, _, p, _, _} <> t:
+      (dir ++ "/" ++ p) <> paths(dir, t)
+
+def all.ok(gs: List<&2, R.Gate>) -> Bool:
+  List.is_empty(&2, String, R.gates.why(gs))
+
+# DRV built on both builders at once; the gates: each build, and the same
+# NAR hash for OUT from both
+def build(+ls: List<&2, String>, +name: String, +drv: String, +out: String) -> IO(List<&2, R.Gate>):
+  +b1 = R.nth(0n, R.words(R.conf.get("builders", ls)))
+  +b2 = R.nth(1n, R.words(R.conf.get("builders", ls)))
+  do IO<List<&2, R.Gate>>:
+    say("building " ++ name ++ " on " ++ b1 ++ " and " ++ b2)
+    c1 : Chan(Ran) <- IO.fork(Ran, ssh(b1, ["nix-store", "--realise", drv], 3600000))
+    c2 : Chan(Ran) <- IO.fork(Ran, ssh(b2, ["nix-store", "--realise", drv], 3600000))
+    r1 : Ran <- IO.join(Ran, c1)
+    r2 : Ran <- IO.join(Ran, c2)
+    h1 : Ran <- ssh(b1, ["nix-store", "--query", "--hash", out], 60000)
+    h2 : Ran <- ssh(b2, ["nix-store", "--query", "--hash", out], 60000)
+    return [ran.gate("build " ++ name ++ " on " ++ b1, r1), ran.gate("build " ++ name ++ " on " ++ b2, r2),
+      R.repro(name, String.trim(ran.out(h1)), String.trim(ran.out(h2)))]
+
+def cmd.build(conf: String, +name: String, +drv: String, +out: String) -> IO(Unit):
+  do IO<Unit>:
+    c : String <- file.text(conf)
+    gs0 : List<&2, R.Gate> <- build(String.lines(c), name, drv, out)
+    +gs : List<&2, R.Gate> = gs0
+    print.all(gates.lines(gs))
+    exit.if(Bool.not(all.ok(gs)))
+
+# after the tarballs: pins, forge, builds, the sample, the driver, the move
+def cycle.build(+ls: List<&2, String>, +new: String, +cur: String, +m: R.Manifest, +gs0: List<&2, R.Gate>) -> IO(R.Move):
+  +rel = R.words(R.conf.get("release-" ++ new, ls))
+  +state = R.conf.get("state", ls)
+  +forge = state ++ "/forge"
+  +tdrv = R.nth(0n, rel)
+  +tout = R.nth(1n, rel)
+  +sdrv = R.nth(2n, rel)
+  +nvcc = R.nth(4n, rel)
+  +pins = R.pins(m)
+  do IO<R.Move>:
+    built : String <- file.text(R.nth(3n, rel))
+    +gpin : R.Gate = Bool.pick(R.Gate, String.eq(pins, built), R.Ok{"pins: the watcher's are the build's"},
+      R.Bad{"pins", "the watcher's pins differ from the ones " ++ new ++ " was built from"})
+    file.put(forge ++ "/pins/" ++ new ++ ".nix", pins)
+    a : Ran <- run("git", ["-C", forge, "add", "pins/" ++ new ++ ".nix"], 60000)
+    k : Ran <- run("git", ["-C", forge, "commit", "-q", "-m", "CUDA " ++ new ++ ": pins from NVIDIA's redistrib_" ++ new ++ ".json"], 60000)
+    p : Ran <- run("git", ["-C", forge, "push", "-q", "origin", "HEAD:master"], 60000)
+    +gforge : R.Gate = ran.gate("pins pushed to forge", p)
+    gb : List<&2, R.Gate> <- build(ls, "cuda-lab-toolkit-" ++ new, tdrv, tout)
+    +b1 : String = R.nth(0n, R.words(R.conf.get("builders", ls)))
+    say("the sample on " ++ b1)
+    s : Ran <- ssh(b1, ["nix-store", "--realise", sdrv], 3600000)
+    +gsample : R.Gate = ran.gate("nvcc compiles the sample (sm_90 SASS)", s)
+    +driver : String = R.conf.get("driver", ls)
+    +fit : R.Fit = R.compat(nvcc, driver)
+    say("CUDA " ++ nvcc ++ " on the clients' driver " ++ driver ++ ": " ++ R.fit.show(fit))
+    +gfit : R.Gate = Bool.pick(R.Gate, R.fit.ok(fit), R.Ok{"driver " ++ driver ++ ": " ++ R.fit.tag(fit)},
+      R.Bad{"driver " ++ driver, R.fit.show(fit)})
+    +gs : List<&2, R.Gate> = List.append(&2, R.Gate, gs0, gpin <> gforge <> List.append(&2, R.Gate, gb, [gsample, gfit]))
+    print.all(gates.lines(gs))
+    return R.promote(gs, cur, new)
+
+# the gates the tarballs pass; then the rest only if they did
+def cycle.after(+ls: List<&2, String>, +new: String, +cur: String, +m: R.Manifest, +gs: List<&2, R.Gate>, ok: Bool) -> IO(R.Move):
+  match ok:
+    case True{}:
+      cycle.build(ls, new, cur, m, gs)
+    case False{}:
+      do IO<R.Move>:
+        print.all(gates.lines(gs))
+        say("the tarballs failed: nothing is built")
+        return R.promote(gs, cur, new)
+
+# a promote is carried out: the cache takes OUT from build1 and moves the channel
+def cycle.move(m: R.Move, +ls: List<&2, String>, +new: String) -> IO(Unit):
+  match m:
+    case R.Promote{+v}:
+      +rel = R.words(R.conf.get("release-" ++ new, ls))
+      +cache = R.conf.get("cache", ls)
+      +b1 = R.nth(0n, R.words(R.conf.get("builders", ls)))
+      do IO<Unit>:
+        r0 : Ran <- ssh(cache, ["lab-channel", "set", v, R.nth(1n, rel), R.nth(4n, rel), "http://" ++ b1 ++ ":5000"], 3600000)
+        +r : Ran = r0
+        IO.print(R.gate.show(ran.gate("channel " ++ v ++ " on " ++ cache, r)))
+        exit.if(Bool.not(ran.ok(r)))
+    case _:
+      IO.exit(1)
+
+def cycle.release(+ls: List<&2, String>, +new: String, +cur: String) -> IO(Unit):
+  +redist = R.conf.get("redist", ls)
+  +state = R.conf.get("state", ls)
+  +json = state ++ "/redistrib_" ++ new ++ ".json"
+  do IO<Unit>:
+    say("CUDA " ++ new ++ " is on redist; the channel has " ++ Bool.pick(String, String.is_empty(cur), "nothing", cur))
+    j : Ran <- run("curl", ["-sSf", "-o", json, redist ++ "/redistrib_" ++ new ++ ".json"], 120000)
+    mr0 : Ran <- run("manifest.sh", json <> R.words(R.conf.get("pkgs", ls)), 60000)
+    +mr : Ran = mr0
+    +m : R.Manifest = R.man.parse(ran.out(mr))
+    old : String <- file.text(state ++ "/m." ++ cur)
+    file.put(state ++ "/m." ++ new, ran.out(mr))
+    print.all(R.changes.show(R.changes(R.man.parse(old), m)))
+    gf : List<&2, R.Gate> <- fetch.all(redist, state ++ "/dl", R.man.entries(m))
+    sums : Ran <- run("sha256sum", paths(state ++ "/dl", R.man.entries(m)), 600000)
+    +gs : List<&2, R.Gate> = List.append(&2, R.Gate, [ran.gate("manifest", j)], List.append(&2, R.Gate, gf, R.verify(m, ran.out(sums))))
+    mv0 : R.Move <- cycle.after(ls, new, cur, m, gs, all.ok(gs))
+    +mv : R.Move = mv0
+    IO.print(R.move.show(mv))
+    cycle.move(mv, ls, new)
+
+def cycle.pick(+ls: List<&2, String>, +new: String, +cur: String, fresh: Bool) -> IO(Unit):
+  match fresh:
+    case True{}:
+      cycle.release(ls, new, cur)
+    case False{}:
+      say("nothing new on redist (newest " ++ new ++ ", channel " ++ cur ++ ")")
+
+def cmd.cycle(conf: String) -> IO(Unit):
+  do IO<Unit>:
+    c : String <- file.text(conf)
+    +ls : List<&2, String> = String.lines(c)
+    +cache : String = R.conf.get("cache", ls)
+    i : Ran <- run("curl", ["-sSf", R.conf.get("redist", ls) ++ "/index.txt"], 60000)
+    h : Ran <- run("curl", ["-sSf", "http://" ++ cache ++ "/channel/current"], 60000)
+    +new : String = R.newest(String.lines(ran.out(i)))
+    +cur : String = R.first.word(ran.out(h))
+    cycle.pick(ls, new, cur, Bool.and(Bool.not(String.is_empty(new)), Bool.or(String.is_empty(cur), R.ver.lt(cur, new))))
+
+# the channel back one release
+def back.do(+cache: String, m: R.Move) -> IO(Unit):
+  match m:
+    case R.Rollback{+v}:
+      do IO<Unit>:
+        r0 : Ran <- ssh(cache, ["lab-channel", "back", v], 600000)
+        +r : Ran = r0
+        IO.print(R.gate.show(ran.gate("channel back to " ++ v, r)))
+        exit.if(Bool.not(ran.ok(r)))
+    case _:
+      IO.exit(1)
+
+def back.go(+cache: String, +m: R.Move) -> IO(Unit):
+  do IO<Unit>:
+    IO.print(R.move.show(m))
+    back.do(cache, m)
+
+def cmd.back(conf: String) -> IO(Unit):
+  do IO<Unit>:
+    c : String <- file.text(conf)
+    +ls : List<&2, String> = String.lines(c)
+    +cache : String = R.conf.get("cache", ls)
+    h : Ran <- run("curl", ["-sSf", "http://" ++ cache ++ "/channel/history"], 60000)
+    back.go(cache, R.rollback(R.hist.versions(R.nonempty(String.lines(ran.out(h))))))
+
+# the client: the channel's toolkit, if the driver runs it and its signature is trusted
+def client.use(+ls: List<&2, String>, +path: String) -> IO(Unit):
+  +cache = R.conf.get("cache", ls)
+  +sample = R.conf.get("sample", ls)
+  do IO<Unit>:
+    say("fetching " ++ path ++ " from http://" ++ cache ++ ":5000 (signatures required)")
+    f : Ran <- run("nix", ["copy", "--from", "http://" ++ cache ++ ":5000", path], 3600000)
+    +gf : R.Gate = ran.gate("fetched, signed by a trusted key", f)
+    IO.print(R.gate.show(gf))
+    exit.if(Bool.not(all.ok([gf])))
+    sg : Ran <- run("nix", ["path-info", "--sigs", path], 60000)
+    +signer : String = R.signer(ran.out(sg))
+    +acc : Bool = R.accept(R.signed.by(signer), R.words(R.conf.get("trusted", ls)))
+    IO.print(R.gate.show(Bool.pick(R.Gate, acc, R.Ok{"signer " ++ signer ++ " is trusted"}, R.Bad{"signer", signer ++ " is not a trusted key"})))
+    exit.if(Bool.not(acc))
+    e : Ran <- run("nix-env", ["--profile", "/nix/var/nix/profiles/cuda", "--set", path], 60000)
+    IO.print(R.gate.show(ran.gate("profile /nix/var/nix/profiles/cuda", e)))
+    n0 : Ran <- run(path ++ "/bin/nvcc", ["-arch=sm_90", "-o", "/tmp/hello", sample], 1800000)
+    +n : Ran = n0
+    IO.print(R.gate.show(ran.gate("nvcc -arch=sm_90 hello.cu", n)))
+    exit.if(Bool.not(ran.ok(n)))
+    o : Ran <- run(path ++ "/bin/cuobjdump", ["--list-elf", "/tmp/hello"], 60000)
+    IO.print(String.trim(ran.out(o)))
+    x : Ran <- run("/tmp/hello", [], 60000)
+    IO.print(String.trim(ran.out(x)))
+
+def client.go(+ls: List<&2, String>, +driver: String, +cur: String) -> IO(Unit):
+  +ws = R.words(cur)
+  +v = R.nth(0n, ws)
+  +nvcc = R.nth(2n, ws)
+  +fit : R.Fit = R.compat(nvcc, driver)
+  do IO<Unit>:
+    say("the channel has CUDA " ++ v ++ " (nvcc " ++ nvcc ++ "); this driver is " ++ driver)
+    IO.print(R.fit.show(fit))
+    exit.if(Bool.not(R.fit.ok(fit)))
+    client.use(ls, R.nth(1n, ws))
+
+def cmd.client(conf: String, +driver: String) -> IO(Unit):
+  do IO<Unit>:
+    c : String <- file.text(conf)
+    +ls : List<&2, String> = String.lines(c)
+    h : Ran <- run("curl", ["-sSf", "http://" ++ R.conf.get("cache", ls) ++ "/channel/current"], 60000)
+    client.go(ls, Bool.pick(String, String.is_empty(driver), R.conf.get("driver", ls), driver), String.trim(ran.out(h)))
+
 def usage() -> IO(Unit):
   do IO<Unit>:
     IO.print("usage: crl changes OLD NEW | pins NEW | verify MANIFEST SUMS | compat TOOLKIT DRIVER | repro NAME H1 H2 | promote GATES CUR NEW | rollback HISTORY")
@@ -131,6 +416,16 @@ def args.main(argv: List<String>) -> IO(Unit):
       cmd.promote(a, b, c)
     case _ <> "rollback" <> a <> Nil{}:
       cmd.rollback(a)
+    case _ <> "cycle" <> a <> Nil{}:
+      cmd.cycle(a)
+    case _ <> "build" <> a <> b <> c <> d <> Nil{}:
+      cmd.build(a, b, c, d)
+    case _ <> "back" <> a <> Nil{}:
+      cmd.back(a)
+    case _ <> "client" <> a <> Nil{}:
+      cmd.client(a, "")
+    case _ <> "client" <> a <> b <> Nil{}:
+      cmd.client(a, b)
     case _:
       usage()
 

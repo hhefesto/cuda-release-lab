@@ -152,5 +152,33 @@ law every_failure_named:
 law rollback_to_previous:
   {R.rollback(["13.5.0", "13.4.3", "13.3.1"]) == R.Rollback{"13.4.3"} : R.Move}
 
+# The lab's text
+# --------------
+
+law newest_in_index:
+  {R.newest(["13.4.3", "13.5.0", "13.3.1", "", "README"]) == "13.5.0" : String}
+
+law newest_of_nothing:
+  {R.newest([""]) == "" : String}
+
+law conf_value:
+  {R.conf.get("pkgs", ["redist http://redist", "pkgs  cccl cuda_nvcc"]) == "cccl cuda_nvcc" : String}
+
+law history_versions:
+  {R.hist.versions(["13.5.0 /nix/store/a", "13.4.3 /nix/store/b"]) == ["13.5.0", "13.4.3"] : List<&2, String>}
+
+law sums_with_full_paths:
+  {R.verify(one(), "0123456789012345678901234567890123456789012345678901234567890123  /var/lib/lab/dl/cuda_crt/a.tar.xz\n") ==
+    [R.Ok{"sha256 cuda_crt"}] : List<&2, R.Gate>}
+
+law failed_run_gate:
+  {R.gate.of("build1", 1, "error: hash mismatch\n") == R.Bad{"build1", "exit 1: error: hash mismatch"} : R.Gate}
+
+law signer_of_path_info:
+  {R.signer("/nix/store/abc-cuda-lab-toolkit-13.5.0\tlab-cache-1:AAAA==\n") == "lab-cache-1" : String}
+
+law unsigned_path_info:
+  {R.signed.by(R.signer("/nix/store/abc-cuda-lab-toolkit-13.5.0\n")) == None{} : Maybe<&2, String>}
+
 law no_rollback_from_first:
   {R.move.is_hold(R.rollback(["13.4.3"])) == True{} : Bool}

@@ -360,7 +360,8 @@ def sum.of(+p: String, ls: List<&2, String>) -> String:
     case Nil{}:
       ""
     case +l <> t:
-      Bool.pick(String, String.ends_with(l, "  " ++ p), String.take(l, 64n), sum.of(p, t))
+      Bool.pick(String, Bool.or(String.ends_with(l, "  " ++ p), String.ends_with(l, "/" ++ p)),
+        String.take(l, 64n), sum.of(p, t))
 
 def verify.pick(+n: String, +want: String, +got: String) -> Gate:
   Bool.pick(Gate, String.is_empty(got), Bad{"sha256 " ++ n, "not on the mirror"},
@@ -522,6 +523,83 @@ def move.of(ws: List<&2, String>, new: String) -> Move:
 # promote new over cur only when every gate passed and new is newer
 def promote(gs: List<&2, Gate>, +cur: String, +new: String) -> Move:
   move.of(List.append(&2, String, gates.why(gs), newer.why(cur, new)), new)
+
+# The lab's text: config, the redist index, the channel ----------------------------------
+
+# a line's words
+def words(s: String) -> List<&2, String>:
+  nonempty(String.split(s, ' '))
+
+def first.word(s: String) -> String:
+  ver.major.of(words(s))
+
+def rest.words(ws: List<&2, String>) -> String:
+  match ws:
+    case _ <> t:
+      String.join(t, " ")
+    case _:
+      ""
+
+# a config's lines are "KEY VALUE...": the first line with KEY, its value
+def conf.get(+k: String, ls: List<&2, String>) -> String:
+  match ls:
+    case Nil{}:
+      ""
+    case +l <> t:
+      Bool.pick(String, String.eq(first.word(l), k), rest.words(words(l)), conf.get(k, t))
+
+# the value's n-th word (from 0)
+def nth(n: Nat, ws: List<&2, String>) -> String:
+  match n:
+    case 0n:
+      ver.major.of(ws)
+    case 1n+m:
+      match ws:
+        case Nil{}:
+          ""
+        case _ <> t:
+          nth(m, t)
+
+def newest.go(ls: List<&2, String>, +best: String) -> String:
+  match ls:
+    case Nil{}:
+      best
+    case +l <> t:
+      newest.go(t, Bool.pick(String, Bool.and(ver.valid(l), Bool.or(String.is_empty(best), ver.lt(best, l))), l, best))
+
+# the newest release a redist index lists ("" if none)
+def newest(ls: List<&2, String>) -> String:
+  newest.go(nonempty(ls), "")
+
+# the channel's history: "VERSION PATH" lines, newest first
+def hist.versions(ls: List<&2, String>) -> List<&2, String>:
+  match ls:
+    case Nil{}:
+      Nil{}
+    case l <> t:
+      first.word(l) <> hist.versions(t)
+
+# `nix path-info --sigs`'s line "PATH<space or tab>KEY:SIG ...": the first KEY
+def spaced(cs: List<&2, Char>) -> List<&2, Char>:
+  match cs:
+    case Nil{}:
+      Nil{}
+    case +c <> t:
+      Bool.pick(Char, Char.is_space(c), ' ', c) <> spaced(t)
+
+def tokens(s: String) -> List<&2, String>:
+  words(String.from_list(spaced(String.to_list(s))))
+
+def signer(s: String) -> String:
+  ver.major.of(String.split(nth(1n, tokens(s)), ':'))
+
+def signed.by(+k: String) -> Maybe<&2, String>:
+  Bool.pick(Maybe<&2, String>, String.is_empty(k), None{}, Some{k})
+
+# a run's exit status as a gate: its last words when it failed
+def gate.of(+n: String, +code: U32, +out: String) -> Gate:
+  Bool.pick(Gate, U32.is_eq(code, 0), Ok{n},
+    Bad{n, "exit " ++ U32.show(code) ++ ": " ++ String.trim(String.reverse(String.take(String.reverse(out), 400n)))})
 
 # history: the channel's releases, newest first; back to the one before
 def rollback(hs: List<&2, String>) -> Move:
