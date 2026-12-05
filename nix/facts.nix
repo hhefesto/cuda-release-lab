@@ -43,9 +43,9 @@ let
   mirrorHost = lib.head (
     lib.splitString ":" (lib.last (lib.splitString "@" (confGet "mirror" conf)))
   );
-  nodeTargets =
-    lib.concatMap (sc: lib.concatMap (s: s.targets) sc.static_configs)
-      (lib.filter (sc: sc.job_name == "node") nodes.monitor.services.prometheus.scrapeConfigs);
+  nodeTargets = lib.concatMap (sc: lib.concatMap (s: s.targets) sc.static_configs) (
+    lib.filter (sc: sc.job_name == "node") nodes.monitor.services.prometheus.scrapeConfigs
+  );
   exported = n: nodes ? ${n} && nodes.${n}.services.prometheus.exporters.node.enable;
   facts = break {
     vms = lib.mapAttrsToList (n: v: {
@@ -66,7 +66,9 @@ let
         }
       ];
     alerts = lib.concatMap (
-      r: lib.concatMap (g: lib.concatMap (x: lib.optional (x ? alert) x.alert) g.rules) (builtins.fromJSON r).groups
+      r:
+      lib.concatMap (g: lib.concatMap (x: lib.optional (x ? alert) x.alert) g.rules)
+        (builtins.fromJSON r).groups
     ) nodes.monitor.services.prometheus.rules;
     runbook = lib.concatMap (
       l:
@@ -85,5 +87,9 @@ in
   import ./Ops.bend as O
 
   def facts() -> O.Facts:
-    O.Facts{${list (map (v: "O.Vm{${str v.name}, ${bool v.state}}") facts.vms)}, ${list (map str facts.scraped)}, ${list (map str facts.sources)}, ${list (map (c: "O.Copy{${str c.host}, ${str c.role}}") facts.copies)}, ${list (map str facts.alerts)}, ${list (map str facts.runbook)}}
+    O.Facts{${
+      list (map (v: "O.Vm{${str v.name}, ${bool v.state}}") facts.vms)
+    }, ${list (map str facts.scraped)}, ${list (map str facts.sources)}, ${
+      list (map (c: "O.Copy{${str c.host}, ${str c.role}}") facts.copies)
+    }, ${list (map str facts.alerts)}, ${list (map str facts.runbook)}}
 ''

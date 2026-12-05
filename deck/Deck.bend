@@ -23,8 +23,8 @@ def s.title() -> D.Slide:
     D.P{"A release pipeline for CUDA in Nix, the job's subject, built small and run whole: NVIDIA's own redist manifests (CUDA 13.4.3 and 13.5.0) go through a watcher, pins, two builders, a signed binary cache and a client that compiles a kernel with nvcc. Nine NixOS VMs on one workstation, on a network with no route out: nothing rented, no remote server. Two of them run the lab the way directo's production is run: Prometheus, Alertmanager and Grafana watch every VM and probe what clients see, and restic backs up the forge and the channel nightly, restores the snapshot and compares it file by file, and copies it to a mirror. Every decision the pipeline makes (is this release newer, does the tarball match its manifest, did both builders agree, does this toolkit run on that driver, may the channel move) is a function in Bend with laws, proven and rechecked by a Lean-verified kernel; Nix and shell only fetch, build, copy and serve."},
     D.Cards{[
       D.Card{"9 VMs", "redist, forge, ci, build1, build2, cache, client, monitor, backup: one NixOS test, on olimpo (no /dev/kvm: QEMU emulates)", D.KDone{}, repo("nix/lab.nix, nix/ops.nix, infra/topology.nix")},
-      D.Card{Dr.cards.drills(), "drills run in the VMs, each a must-fail with its real output (slides 9-12)", D.KMeasured{}, run(Dr.when())},
-      D.Card{"70", "laws: 44 of the release logic, 26 of running the lab (its rules, backups, restore drill), proven in Bend and rechecked by BendTT's kernel (--verdict)", D.KProved{}, repo("LAWS.bend, OPS_LAWS.bend, PROOF.bend, OPS_PROOF.bend")},
+      D.Card{Dr.cards.drills(), "drills run in the VMs, each a must-fail with its real output (slides 9-13)", D.KMeasured{}, run(Dr.when())},
+      D.Card{"73", "laws: 47 of the release logic, 26 of running the lab (its rules, backups, restore drill), proven in Bend and rechecked by BendTT's kernel (--verdict)", D.KProved{}, repo("LAWS.bend, OPS_LAWS.bend, PROOF.bend, OPS_PROOF.bend")},
       D.Card{"3 × same NAR", "each toolkit (13.4.3, 13.5.0) built on olimpo, build1 and build2: one NAR hash per release, three builds each", D.KMeasured{}, run(Dr.when() ++ "; nix path-info on olimpo")}]},
     D.Claim{D.KDecided{}, "\"no rented or remote server (all in a net of local VMs)\"; and, olimpo's BIOS having virtualization off: \"work with what you currently have\".", "the owner, 2026-12-05"},
     D.Note{"Each claim is marked: done (built and committed), proved (Bend's checker and the BendTT kernel accept it), tested (a check that runs), measured (a run's output, quoted), claimed (a document says so), open, lead (proposed), decided. Keys: → or space for next, ← back, a for all slides."}]}
@@ -35,12 +35,12 @@ def s.job() -> D.Slide:
       ["Nix packages for the CUDA Toolkit, cuDNN and TensorRT: dependencies, compatibility, reproducibility", "`nix/toolkit.nix`: a toolkit (nvcc, cudart, crt, nvvm, cccl, cuobjdump) built from NVIDIA's linux-x86_64 tarballs, each fixed by its manifest's sha256; ELF files patched to the store (libcuda.so.1, the driver's, the one library allowed missing); two builds compared byte for byte."],
       ["Automation from a new release to a generated, tested and delivered package", "`crl cycle` on `ci`: sees a new release on `redist`, diffs its manifest, checks every tarball, writes the pins (`pins/X.Y.Z.nix`) and pushes them to `forge`, builds on both builders, compiles the sample, checks the driver, and only then moves the channel on `cache`."],
       ["Clear diagnostics, recovery from failures", "Five drills (slides 9-10): a wrong hash, a toolkit too new for a driver, two builders that disagree, an unsigned path, a rollback, each with the message it prints, word for word. Every gate names what failed and why."],
-      ["Running it: diagnostics and recovery once it is live", "`monitor`: Prometheus scrapes every VM and probes the cache, the channel, redist and forge; 12 alerts, each with its runbook section (a Bend rule checks it), Alertmanager, a provisioned Grafana dashboard. `backup`: restic, a restore drill that compares every file with live, a mirror, and a restore that brought the forge back (slides 11-12)."],
-      ["Binary caches and artifact repositories", "`cache`: harmonia signing with the lab's key; the client takes nothing else. The channel (current, history) is a file the cache serves, moved only by `crl`."],
+      ["Running it: diagnostics and recovery once it is live", "`monitor`: Prometheus scrapes every VM and probes the cache, the channel, redist and forge; 12 alerts, each with its runbook section (a Bend rule checks it), Alertmanager, a provisioned Grafana dashboard. `backup`: restic, a restore drill that compares every file with live, a mirror, and a restore that brought the forge back (slides 12-13)."],
+      ["Binary caches and artifact repositories", "`cache`: one address, any backend: S3 (Garage) by default, a static file cache, or harmonia, picked by one line of `infra/topology.nix`, each with its own test; every path signed with the lab's key, and the client takes nothing else. Outside the lab, what is free goes to cache.hhefesto.dev under its own key; a law keeps NVIDIA's toolkits out of it (slide 11). The channel (current, history) is a file the cache serves, moved only by `crl`."],
       ["CUDA driver and runtime compatibility", "`compat` in `spec/Release.bend`: NVIDIA's minor version compatibility (13.x on R580 and newer) and each release's own driver branch, from NVIDIA's manifests, with laws."],
       ["Contributing upstream to nixpkgs", "The pins are NVIDIA's manifests in nixpkgs' own vocabulary (`redistrib_X.Y.Z.json`, the same files nixpkgs keeps); the lab's base is the nixpkgs olimpo runs, whose `cudaPackages` already has 13.5. No PR is opened without the owner's OK."]],
       job()},
-    D.Claim{D.KClaimed{}, "The posting: remote US, 12+ years, strong nixpkgs experience; binary caches and CUDA driver/runtime compatibility named as pluses. One listing gave Nov 23, 2026 as the date applications were accepted until: whether it is still open is not checked here.", job()}]}
+    D.Claim{D.KClaimed{}, "The posting: remote US, 12+ years, strong nixpkgs experience; binary caches and CUDA driver/runtime compatibility named as pluses. One listing gave Nov 23, 2026 as the date applications were accepted until; on 2026-12-05 NVIDIA's careers site still listed it, open to apply.", job()}]}
 
 def s.flow() -> D.Slide:
   D.Slide{"The flow", "A release, from NVIDIA's site to a client's nvcc", [
@@ -51,13 +51,13 @@ def s.flow() -> D.Slide:
       D.Stop{2n, 0n, "forge", "git: the pins", D.ZDev{}},
       D.Stop{1n, 1n, "build1", "nix-store --realise", D.ZStage{}},
       D.Stop{2n, 1n, "build2", "the same derivation", D.ZStage{}},
-      D.Stop{3n, 0n, "cache", "harmonia, signed", D.ZData{}},
+      D.Stop{3n, 0n, "cache", "S3 (Garage), signed", D.ZData{}},
       D.Stop{3n, 1n, "client", "driver R580; nvcc", D.ZProd{}}], [
       D.Hop{0n, 1n, "manifest", "NVIDIA publishes CUDA 13.5.0: `redistrib_13.5.0.json` and its tarballs appear on redist. `crl cycle` sees a release newer than the channel's, reads the manifest (six packages), says what changed, fetches every tarball and checks each against its manifest's sha256. A wrong one stops the release here (drill 1).", D.Lands{}},
       D.Hop{1n, 2n, "pins", "`crl pins` writes `pins/13.5.0.nix` from the manifest; ci commits it and pushes it to forge: the builders build from it.", D.Lands{}},
       D.Hop{1n, 3n, "build", "Over ssh, build1 realises the toolkit's derivation: its fixed-output fetches go to redist (the tarballs are not in its store), then the tree is unpacked and patched.", D.Lands{}},
       D.Hop{1n, 4n, "build", "build2 does the same at the same time. ci compares the two outputs' NAR hashes: different bytes stop the release (drill 3). build1 also compiles the sample with the new nvcc.", D.Lands{}},
-      D.Hop{3n, 5n, "promote", "Every gate passed and the release is newer: `crl` moves the channel. The cache copies the toolkit from build1 and signs it with the lab's key as it serves it.", D.Lands{}},
+      D.Hop{3n, 5n, "promote", "Every gate passed and the release is newer: `crl` moves the channel. The cache copies the toolkit from build1, signs it with the lab's key and uploads it to its S3 bucket.", D.Lands{}},
       D.Hop{5n, 6n, "signed", "The client reads the channel, checks the toolkit against its driver (13.5 on R580: minor version compatibility), fetches it with signatures required, and compiles a kernel to sm_90 SASS.", D.Lands{}},
       D.Hop{4n, 6n, "unsigned", "build2's harmonia signs nothing: the client refuses its paths (drill 4).", D.Refused{}}],
       repo("nix/lab.nix, spec/crl.bend")},
@@ -65,14 +65,14 @@ def s.flow() -> D.Slide:
 
 def s.topology() -> D.Slide:
   D.Slide{"The machines", "One source of truth: `infra/topology.nix`", [
-    D.P{"The releases the lab carries, the packages it builds, the clients' driver, the nine machines (with what each keeps that must be backed up, and which holds a backup copy) and the alerts' thresholds are written once. `flake.nix` builds the toolkits and checks the pins from it; `nix/lab.nix` and `nix/ops.nix` make the VMs and the configs `crl` reads from it; `nix/facts.nix` reads the VMs back, as built, for the rules of slide 13."},
-    D.Pre{"{ releases = [ \"13.4.3\" \"13.5.0\" ];             # NVIDIA's manifests, redist/redistrib_X.Y.Z.json\n  packages = [ \"cccl\" \"cuda_crt\" \"cuda_cudart\" \"cuda_cuobjdump\" \"cuda_nvcc\" \"libnvvm\" ];\n  clientDriver = \"580.95.05\";                     # checked by compat (spec/Release.bend)\n  vms = { redist = ...; forge = ...; ci = ...; build1 = ...; build2 = ...; cache = ...; client = ...; monitor = ...; backup = ...; };\n  # forge:   state = [ \"/srv/git/lab.git:git\" ];   cache: state = [ \"/var/www/channel\" ];\n  # backup:  backup = \"primary\";                  monitor: backup = \"mirror\";\n  slo = { backupMaxAgeHours = 25; probeFor = \"30s\"; };\n}"},
+    D.P{"The releases the lab carries, the packages it builds, the clients' driver, the nine machines (with what each keeps that must be backed up, and which holds a backup copy) and the alerts' thresholds are written once. `flake.nix` builds the toolkits and checks the pins from it; `nix/lab.nix` and `nix/ops.nix` make the VMs and the configs `crl` reads from it; `nix/facts.nix` reads the VMs back, as built, for the rules of slide 14."},
+    D.Pre{"{ releases = [ \"13.4.3\" \"13.5.0\" ];             # NVIDIA's manifests, redist/redistrib_X.Y.Z.json\n  packages = [ \"cccl\" \"cuda_crt\" \"cuda_cudart\" \"cuda_cuobjdump\" \"cuda_nvcc\" \"libnvvm\" ];\n  clientDriver = \"580.95.05\";                     # checked by compat (spec/Release.bend)\n  cache = { backend = \"s3\"; backends = [ \"s3\" \"files\" \"harmonia\" ]; public = ...; };\n  vms = { redist = ...; forge = ...; ci = ...; build1 = ...; build2 = ...; cache = ...; client = ...; monitor = ...; backup = ...; };\n  # forge:   state = [ \"/srv/git/lab.git:git\" ];   cache: state = [ \"/var/www/channel\" ];\n  # backup:  backup = \"primary\";                  monitor: backup = \"mirror\";\n  slo = { backupMaxAgeHours = 25; probeFor = \"30s\"; };\n}"},
     D.Tbl{["VM", "RAM", "what it runs"], [
       ["redist", "512 MiB", "nginx: NVIDIA's layout, `redistrib_X.Y.Z.json` beside `<pkg>/linux-x86_64/<tarball>`; `redist-publish` puts a release on it (or a tampered one)."],
       ["forge", "512 MiB", "git daemon: the lab's upstream; ci pushes each release's pins."],
       ["ci", "1 GiB", "`crl cycle`, `crl build`, `crl back`: the pipeline, in Bend (`spec/crl.bend`)."],
       ["build1, build2", "1.5 GiB each", "Nix builders over ssh: `lab-build` clones forge, evaluates `nix/build.nix` with the release's pins (nixpkgs and the build tools are in their stores; the tarballs and the toolkit are not), and builds; harmonia, unsigned."],
-      ["cache", "1 GiB", "harmonia signing with `lab-cache-1`; nginx serves the channel (`current`, `history`)."],
+      ["cache", "1.5 GiB", "the binary cache at `cache:5000`, signed with `lab-cache-1`: Garage (S3) behind nginx by default, or files, or harmonia (`nix/cache.nix`); nginx serves the channel (`current`, `history`)."],
       ["client", "1.5 GiB", "`crl client`: takes only paths signed by `lab-cache-1` (`require-sigs`), checks its driver, compiles with nvcc."],
       ["monitor", "1.5 GiB", "Prometheus (every VM's node_exporter; blackbox probes), Alertmanager, Grafana; the backups' mirror (restic over sftp)."],
       ["backup", "768 MiB", "restic: `crl backup` nightly (pull, snapshot, restore drill, mirror, metrics), `crl restore`."],
@@ -143,7 +143,7 @@ def s.laws() -> D.Slide:
       D.Law{"copies_named", "Both copies on forge, and no mirror: four failures, each named.", "A backup kept on the machine it protects is caught before the lab runs.", LC.copies_named()},
       D.Law{"check_both", "For every two checks and facts: their failures are the first's, then the second's.", "Adding a rule never hides another's failures.", LC.check_both()}],
       repo("LAWS.bend, PROOF.bend, spec/Release.bend, OPS_LAWS.bend, OPS_PROOF.bend, spec/Ops.bend")},
-    D.Claim{D.KProved{}, "All 70 laws: `bend PROOF.bend --verdict` (44, the release) and `bend OPS_PROOF.bend --verdict` (26, running the lab) print ALL PROOFS CHECK. A false law (13.5 on R575 as minor; a restore that lost a file as good as live) makes Bend print SOME PROOFS FAIL, naming it: two flake checks keep it so (slide 13).", repo("checks.proofs, checks.ops-proofs, checks.release-must-fail, checks.spec-must-fail")}]}
+    D.Claim{D.KProved{}, "All 70 laws: `bend PROOF.bend --verdict` (44, the release) and `bend OPS_PROOF.bend --verdict` (26, running the lab) print ALL PROOFS CHECK. A false law (13.5 on R575 as minor; a restore that lost a file as good as live) makes Bend print SOME PROOFS FAIL, naming it: two flake checks keep it so (slide 14).", repo("checks.proofs, checks.ops-proofs, checks.release-must-fail, checks.spec-must-fail")}]}
 
 def s.run() -> D.Slide:
   D.Slide{"The run", "Two releases through the nine VMs", [
@@ -171,6 +171,27 @@ def s.drills2() -> D.Slide:
 def alerts.head() -> List<&2, String>:
   ["alert", "fires when", "severity"]
 
+def cache.head() -> List<&2, String>:
+  ["backend", "what holds the NARs", "who holds the key", "its test"]
+
+def s.cache() -> D.Slide:
+  D.Slide{"The cache", "One address, any backend; nothing unfree goes public", [
+    D.P{"Every backend answers at `cache:5000` and signs with `lab-cache-1`, so the builders, the client, the monitor's probe and the drills don't change when it does: `infra/topology.nix` says `cache.backend = \"s3\"`, and one word swaps it. `lab-cache-put OUT FROM` is the whole interface (`nix/cache.nix`)."},
+    D.Tbl{cache.head(), [
+      ["s3 (the default)", "Garage, an S3 store; nginx serves the bucket", "no server: each path is signed once, at upload", "checks.cache-s3"],
+      ["files", "a directory of signed files; a static server", "no server", "checks.cache-files"],
+      ["harmonia", "the cache VM's own Nix store", "the cache VM: it signs as it serves", "checks.cache-harmonia"]],
+      repo("nix/cache.nix, nix/cache-test.nix, infra/topology.nix")},
+    D.P{"S3 is the default because it is the shape of cache.nixos.org (objects in S3, a CDN in front): the server holds no key and can be any number of machines. The same three-VM test runs against each: the cache takes a closure from a builder that signs nothing; a client that trusts another key refuses it; the client that trusts `lab-cache-1` takes it, signed; the backend stops and `:5000` stops answering; it starts and answers again."},
+    D.Claim{D.KTested{}, "All three passed on olimpo (2026-12-05, under QEMU: s3 253 s, files 281 s, harmonia 247 s). Each refused the path for the client trusting another key (`lacks a signature by a trusted key`), and each served it with the very same signature, `lab-cache-1:YAHLsiD4o746...`: Ed25519 is deterministic, so the backend is invisible to the client.", repo("checks.cache-s3, checks.cache-files, checks.cache-harmonia")},
+    D.P{"Outside the lab, the public plug: `nix run .#cache-publish` signs what the lab makes that is free (crl, its tools, this deck) on olimpo with `cuda-release-lab-1`, a key that never leaves it, and uploads only what cache.nixos.org lacks to cache.hhefesto.dev/cuda-release-lab, the same way directo's cache is fed. First the gate, in Bend: a closure with any toolkit or NVIDIA tarball in it is refused, so the sample (which links CUDA's runtime) stays in the lab."},
+    D.Pre{"$ nix run .#cache-publish -- --dry-run\n...-crl                      pass  public: nothing unfree in the closure\n...-crl-tools                pass  public: nothing unfree in the closure\n...-cuda-release-lab-deck-www pass  public: nothing unfree in the closure\n...-cuda-lab-sample-13.5.0   FAIL  public: unfree, stays in the lab: /nix/store/qhzh...-cuda-lab-toolkit-13.5.0\nclosure 17 paths; on cache.nixos.org 14; to sign and upload 3"},
+    D.Laws{laws.head(), [
+      D.Law{"unfree_closure_stays", "A closure with an unfree path is refused, naming it.", "NVIDIA's licence is a gate, not a habit: the toolkit can't leak into a public cache.", LC.unfree_closure_stays()},
+      D.Law{"free_closure_public", "A closure with nothing unfree may go.", "The gate doesn't block what is ours to share.", LC.free_closure_public()},
+      D.Law{"empty_closure_public", "For every list of unfree paths: an empty closure may go.", "The gate refuses for a reason, never by default.", LC.empty_closure_public()}],
+      repo("LAWS.bend, spec/Release.bend (publish), flake.nix (cache-publish)")}]}
+
 def s.ops() -> D.Slide:
   D.Slide{"Watching it", "Prometheus, Alertmanager and Grafana, in the `monitor` VM", [
     D.P{"What directo's production box taught (enc's `xty-observability.nix`), on the lab's VMs: Prometheus scrapes every VM's node_exporter every 5 s and probes what the clients see; the lab's own tools report through node_exporter's textfile directory (the channel's release on cache, each backup's time and drill verdict on backup). The rules come from `infra/topology.nix`'s `slo`; every alert names its section of `docs/RUNBOOK.md`, and a Bend rule fails the build if one has none."},
@@ -183,7 +204,7 @@ def s.ops() -> D.Slide:
       ["LabBackupDrillFailed", "the last restore did not give back every file of live", "critical"],
       ["Watchdog", "always: the path Prometheus to Alertmanager works", "none"]],
       repo("nix/ops.nix, docs/SLO.md, docs/RUNBOOK.md")},
-    D.P{"Drill 8: the cache's harmonia is stopped. The probe fails, `LabCacheDown` fires in Alertmanager; harmonia is started, the alert resolves. Below: Alertmanager before, during and after (`lab-alerts` on monitor), and the probes."},
+    D.P{"Drill 8: the cache's backend is stopped (Garage, by default). The probe fails, `LabCacheDown` fires in Alertmanager; it is started, the alert resolves. Below: Alertmanager before, during and after (`lab-alerts` on monitor), and the probes."},
     D.Pre{Dr.d9()},
     D.Pre{Dr.grafana()},
     D.Claim{D.KMeasured{}, "How long the alert took to fire and to resolve is in the run's times (slide 8, the `alert` row).", run(Dr.when())},
@@ -207,11 +228,12 @@ def s.gates() -> D.Slide:
   D.Slide{"The gates", "Every check, and the test that proves it can fail", [
     D.P{"directo's rule: a gate that has never failed proves nothing. Each check below is a flake check (`nix run .#gates` runs them all on olimpo; no CI service, the lab's rule is no remote server). The facts are read off the VMs as the test builds them (`nix/facts.nix`): monitor's own scrape targets and alert rules, backup's own config, the runbook's sections."},
     D.Tbl{gates.head(), [
-      ["proofs", "the 44 release laws, --verdict", "release-must-fail: spec/FALSE.bend (13.5 on R575 as minor) is refused, naming it"],
+      ["proofs", "the 47 release laws, --verdict", "release-must-fail: spec/FALSE.bend (13.5 on R575 as minor) is refused, naming it"],
       ["ops-proofs", "the 26 laws of running the lab, --verdict", "spec-must-fail: OPS_FALSE.bend (a restore that lost a file passes) is refused"],
       ["ops", "the lab as built: every VM scraped and nothing else, every VM with state backed up, the copies placed right, every alert in the runbook", "ops-must-fail: bad facts fail; ops-bad-named: exactly these five failures, in order"],
       ["pins", "the committed pins are what `crl pins` writes from NVIDIA's manifests", ""],
       ["lawcode, deck, www", "every law's code on slide 7 is current; the deck's own laws; the page builds", ""],
+      ["cache-s3, cache-files, cache-harmonia", "each backend of the cache alone: three VMs, the same test", "a client trusting another key refuses the path"],
       ["lab", "the nine VMs and every drill (slow under TCG)", "each drill is a must-fail"]],
       repo("flake.nix, spec/OpsCheck.bend, spec/OpsBad.bend, spec/OPS_FALSE.bend")},
     D.Pre{"# spec/OpsBad.bend: forge unscraped and a 'gpu' target, the channel out of the backup,\n# the mirror moved onto forge, an alert with no runbook section. The rules say:\n\"monitor: not scraped: forge\",\n\"monitor: scrapes no VM: gpu\",\n\"backups: state not backed up: cache\",\n\"backups: copy on a VM whose state it keeps: forge\",\n\"alerts: no runbook section for LabGpuHot\""},
@@ -236,7 +258,7 @@ def s.colophon() -> D.Slide:
     D.Claim{D.KProved{}, "The deck's own laws: moving never changes the number of slides, next then back returns where you were, the keys and addresses mean what this page says, every claim, table, card and animation names a source, and every animation can be drawn. `bend PROOF.bend --verdict` in deck/ prints ALL PROOFS CHECK.", repo("deck/LAWS.bend, deck/PROOF.bend")}]}
 
 def deck() -> List<&2, D.Slide>:
-  [s.title(), s.job(), s.flow(), s.topology(), s.package(), s.compat(), s.laws(), s.run(), s.drills(), s.drills2(), s.ops(), s.backups(), s.gates(), s.limits(), s.colophon()]
+  [s.title(), s.job(), s.flow(), s.topology(), s.package(), s.compat(), s.laws(), s.run(), s.drills(), s.drills2(), s.cache(), s.ops(), s.backups(), s.gates(), s.limits(), s.colophon()]
 
 # How many slides, less one: the position a deck starts at is N.start of it.
 def last() -> Nat:

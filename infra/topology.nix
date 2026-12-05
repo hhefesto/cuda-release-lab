@@ -26,6 +26,33 @@
   # version compatibility only.
   clientDriver = "580.95.05";
 
+  # the binary cache's backend (nix/cache.nix), one of `backends`: each
+  # serves http://cache:5000, every path signed by lab-cache-1, so nothing
+  # else changes when it does; `checks.cache-<backend>` tests each alone.
+  # s3: Garage holds the NARs as objects and nginx serves the bucket (the
+  # shape of cache.nixos.org: S3 behind a CDN; the server holds no key).
+  # files: a directory of signed files and a static server (the shape of
+  # cache.hhefesto.dev). harmonia: the cache host's store, signed as served.
+  cache = {
+    backend = "s3";
+    backends = [
+      "s3"
+      "files"
+      "harmonia"
+    ];
+    # the public cache, outside the lab: what the lab makes that is free (crl,
+    # its tools, the deck) goes to cache.hhefesto.dev, under its own prefix
+    # and key (`nix run .#cache-publish`, by a person, from olimpo: the key
+    # never leaves it). Nothing unfree goes: spec/Release.bend's `publish`
+    # refuses a closure with any of the toolkits or their tarballs in it.
+    public = {
+      url = "https://cache.hhefesto.dev/cuda-release-lab";
+      key = "cuda-release-lab-1";
+      # xty's directo-cache user may only rsync under /var/lib/directo-cache
+      rsync = "directo-cache@62.238.6.4:cuda-release-lab/";
+    };
+  };
+
   # the machines; `ram` in MiB. `state`: what on it is not rebuilt from the
   # repository (it must be backed up); `backup`: the copy of that state it
   # holds, and its role (nix/facts.nix reads these; spec/Ops.bend's rules
@@ -54,7 +81,7 @@
       ram = 1536;
     };
     cache = {
-      role = "the signed binary cache (harmonia) and the channel";
+      role = "the signed binary cache (S3 on Garage by default; files or harmonia by one option) and the channel";
       ram = 1024;
       state = [ "/var/www/channel" ];
     };

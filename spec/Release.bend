@@ -498,6 +498,29 @@ def accept(signer: Maybe<&2, String>, ks: List<&2, String>) -> Bool:
     case Some{k}:
       trusted(k, ks)
 
+# A public cache -------------------------------------------------------------------
+
+# What the lab builds may go to a public cache (cache.hhefesto.dev) only if
+# none of its closure is unfree: NVIDIA's toolkits and their tarballs stay
+# in the lab's own cache. unfree: those paths; cs: the closure's paths.
+# The closure's unfree paths:
+def unfree.in(+unfree: List<&2, String>, cs: List<&2, String>) -> List<&2, String>:
+  match cs:
+    case Nil{}:
+      Nil{}
+    case +h <> t:
+      keep.put(Bool.not(trusted(h, unfree)), h, unfree.in(unfree, t))
+
+def publish.of(bad: List<&2, String>) -> Gate:
+  match bad:
+    case Nil{}:
+      Ok{"public: nothing unfree in the closure"}
+    case h <> _:
+      Bad{"public", "unfree, stays in the lab: " ++ h}
+
+def publish(+unfree: List<&2, String>, cs: List<&2, String>) -> Gate:
+  publish.of(unfree.in(unfree, cs))
+
 # The channel ----------------------------------------------------------------------------
 
 type Move is Data:

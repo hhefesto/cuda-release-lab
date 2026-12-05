@@ -2630,9 +2630,167 @@ def other_key_refused() -> String:
     "      h <> r"
   ], "\n")
 
+def empty_closure_public() -> String:
+  String.join([
+    "# LAWS.bend, line 132",
+    "# for every list of unfree paths, an empty closure may go",
+    "law empty_closure_public:",
+    "  for u: List<&2, String>",
+    "  {R.publish(u, []) == R.Ok{\"public: nothing unfree in the closure\"} : R.Gate}",
+    "",
+    "# ---- what it uses, from spec/Release.bend ----",
+    "",
+    "def publish(+unfree: List<&2, String>, cs: List<&2, String>) -> Gate:",
+    "  publish.of(unfree.in(unfree, cs))",
+    "",
+    "type Gate is Data:",
+    "  Ok{name: String}",
+    "  Bad{name: String, why: String}",
+    "",
+    "def publish.of(bad: List<&2, String>) -> Gate:",
+    "  match bad:",
+    "    case Nil{}:",
+    "      Ok{\"public: nothing unfree in the closure\"}",
+    "    case h <> _:",
+    "      Bad{\"public\", \"unfree, stays in the lab: \" ++ h}",
+    "",
+    "# What the lab builds may go to a public cache (cache.hhefesto.dev) only if",
+    "# none of its closure is unfree: NVIDIA's toolkits and their tarballs stay",
+    "# in the lab's own cache. unfree: those paths; cs: the closure's paths.",
+    "# The closure's unfree paths:",
+    "def unfree.in(+unfree: List<&2, String>, cs: List<&2, String>) -> List<&2, String>:",
+    "  match cs:",
+    "    case Nil{}:",
+    "      Nil{}",
+    "    case +h <> t:",
+    "      keep.put(Bool.not(trusted(h, unfree)), h, unfree.in(unfree, t))",
+    "",
+    "def keep.put(empty: Bool, h: String, r: List<&2, String>) -> List<&2, String>:",
+    "  match empty:",
+    "    case True{}:",
+    "      r",
+    "    case False{}:",
+    "      h <> r",
+    "",
+    "def trusted(+k: String, ks: List<&2, String>) -> Bool:",
+    "  match ks:",
+    "    case Nil{}:",
+    "      False{}",
+    "    case +h <> t:",
+    "      Bool.or(String.eq(h, k), trusted(k, t))"
+  ], "\n")
+
+def free_closure_public() -> String:
+  String.join([
+    "# LAWS.bend, line 136",
+    "law free_closure_public:",
+    "  {R.publish([\"/nix/store/b-cuda_nvcc\"], [\"/nix/store/a-crl\", \"/nix/store/c-glibc\"]) ==",
+    "    R.Ok{\"public: nothing unfree in the closure\"} : R.Gate}",
+    "",
+    "# ---- what it uses, from spec/Release.bend ----",
+    "",
+    "def publish(+unfree: List<&2, String>, cs: List<&2, String>) -> Gate:",
+    "  publish.of(unfree.in(unfree, cs))",
+    "",
+    "type Gate is Data:",
+    "  Ok{name: String}",
+    "  Bad{name: String, why: String}",
+    "",
+    "def publish.of(bad: List<&2, String>) -> Gate:",
+    "  match bad:",
+    "    case Nil{}:",
+    "      Ok{\"public: nothing unfree in the closure\"}",
+    "    case h <> _:",
+    "      Bad{\"public\", \"unfree, stays in the lab: \" ++ h}",
+    "",
+    "# What the lab builds may go to a public cache (cache.hhefesto.dev) only if",
+    "# none of its closure is unfree: NVIDIA's toolkits and their tarballs stay",
+    "# in the lab's own cache. unfree: those paths; cs: the closure's paths.",
+    "# The closure's unfree paths:",
+    "def unfree.in(+unfree: List<&2, String>, cs: List<&2, String>) -> List<&2, String>:",
+    "  match cs:",
+    "    case Nil{}:",
+    "      Nil{}",
+    "    case +h <> t:",
+    "      keep.put(Bool.not(trusted(h, unfree)), h, unfree.in(unfree, t))",
+    "",
+    "def keep.put(empty: Bool, h: String, r: List<&2, String>) -> List<&2, String>:",
+    "  match empty:",
+    "    case True{}:",
+    "      r",
+    "    case False{}:",
+    "      h <> r",
+    "",
+    "def trusted(+k: String, ks: List<&2, String>) -> Bool:",
+    "  match ks:",
+    "    case Nil{}:",
+    "      False{}",
+    "    case +h <> t:",
+    "      Bool.or(String.eq(h, k), trusted(k, t))"
+  ], "\n")
+
+def unfree_closure_stays() -> String:
+  String.join([
+    "# LAWS.bend, line 140",
+    "law unfree_closure_stays:",
+    "  {R.gates.why([R.publish([\"/nix/store/b-cuda_nvcc\"], [\"/nix/store/a-crl\", \"/nix/store/b-cuda_nvcc\"])]) ==",
+    "    [\"public: unfree, stays in the lab: /nix/store/b-cuda_nvcc\"] : List<&2, String>}",
+    "",
+    "# ---- what it uses, from spec/Release.bend ----",
+    "",
+    "# the reasons of the gates that failed",
+    "def gates.why(gs: List<&2, Gate>) -> List<&2, String>:",
+    "  match gs:",
+    "    case Nil{}:",
+    "      Nil{}",
+    "    case Ok{_} <> t:",
+    "      gates.why(t)",
+    "    case Bad{n, w} <> t:",
+    "      (n ++ \": \" ++ w) <> gates.why(t)",
+    "",
+    "def publish(+unfree: List<&2, String>, cs: List<&2, String>) -> Gate:",
+    "  publish.of(unfree.in(unfree, cs))",
+    "",
+    "type Gate is Data:",
+    "  Ok{name: String}",
+    "  Bad{name: String, why: String}",
+    "",
+    "def publish.of(bad: List<&2, String>) -> Gate:",
+    "  match bad:",
+    "    case Nil{}:",
+    "      Ok{\"public: nothing unfree in the closure\"}",
+    "    case h <> _:",
+    "      Bad{\"public\", \"unfree, stays in the lab: \" ++ h}",
+    "",
+    "# What the lab builds may go to a public cache (cache.hhefesto.dev) only if",
+    "# none of its closure is unfree: NVIDIA's toolkits and their tarballs stay",
+    "# in the lab's own cache. unfree: those paths; cs: the closure's paths.",
+    "# The closure's unfree paths:",
+    "def unfree.in(+unfree: List<&2, String>, cs: List<&2, String>) -> List<&2, String>:",
+    "  match cs:",
+    "    case Nil{}:",
+    "      Nil{}",
+    "    case +h <> t:",
+    "      keep.put(Bool.not(trusted(h, unfree)), h, unfree.in(unfree, t))",
+    "",
+    "def keep.put(empty: Bool, h: String, r: List<&2, String>) -> List<&2, String>:",
+    "  match empty:",
+    "    case True{}:",
+    "      r",
+    "    case False{}:",
+    "      h <> r",
+    "",
+    "def trusted(+k: String, ks: List<&2, String>) -> Bool:",
+    "  match ks:",
+    "    case Nil{}:",
+    "      False{}",
+    "    case +h <> t:",
+    "      Bool.or(String.eq(h, k), trusted(k, t))"
+  ], "\n")
+
 def failed_gate_holds() -> String:
   String.join([
-    "# LAWS.bend, line 133",
+    "# LAWS.bend, line 149",
     "# for every gate name, reason, other gates and versions: a failed first gate",
     "# holds the release",
     "law failed_gate_holds:",
@@ -2762,7 +2920,7 @@ def failed_gate_holds() -> String:
 
 def all_pass_newer_promotes() -> String:
   String.join([
-    "# LAWS.bend, line 141",
+    "# LAWS.bend, line 157",
     "law all_pass_newer_promotes:",
     "  {R.promote([R.Ok{\"sha256\"}, R.Ok{\"build\"}, R.Ok{\"nvcc sample\"}], \"13.4.3\", \"13.5.0\") == R.Promote{\"13.5.0\"} : R.Move}",
     "",
@@ -2878,7 +3036,7 @@ def all_pass_newer_promotes() -> String:
 
 def same_release_holds() -> String:
   String.join([
-    "# LAWS.bend, line 144",
+    "# LAWS.bend, line 160",
     "law same_release_holds:",
     "  {R.promote([R.Ok{\"build\"}], \"13.5.0\", \"13.5.0\") ==",
     "    R.Hold{[\"channel: 13.5.0 is not newer than the channel's 13.5.0\"]} : R.Move}",
@@ -2995,7 +3153,7 @@ def same_release_holds() -> String:
 
 def older_release_holds() -> String:
   String.join([
-    "# LAWS.bend, line 148",
+    "# LAWS.bend, line 164",
     "law older_release_holds:",
     "  {R.move.is_hold(R.promote([R.Ok{\"build\"}], \"13.5.0\", \"13.4.3\")) == True{} : Bool}",
     "",
@@ -3118,7 +3276,7 @@ def older_release_holds() -> String:
 
 def first_release_promotes() -> String:
   String.join([
-    "# LAWS.bend, line 151",
+    "# LAWS.bend, line 167",
     "law first_release_promotes:",
     "  {R.promote([], \"\", \"13.4.3\") == R.Promote{\"13.4.3\"} : R.Move}",
     "",
@@ -3234,7 +3392,7 @@ def first_release_promotes() -> String:
 
 def every_failure_named() -> String:
   String.join([
-    "# LAWS.bend, line 154",
+    "# LAWS.bend, line 170",
     "law every_failure_named:",
     "  {R.promote([R.Bad{\"sha256 cuda_nvcc\", \"not on the mirror\"}, R.Ok{\"build\"}, R.Bad{\"nvcc sample\", \"exit 1\"}], \"13.4.3\", \"13.5.0\") ==",
     "    R.Hold{[\"sha256 cuda_nvcc: not on the mirror\", \"nvcc sample: exit 1\"]} : R.Move}",
@@ -3351,7 +3509,7 @@ def every_failure_named() -> String:
 
 def rollback_to_previous() -> String:
   String.join([
-    "# LAWS.bend, line 158",
+    "# LAWS.bend, line 174",
     "law rollback_to_previous:",
     "  {R.rollback([\"13.5.0\", \"13.4.3\", \"13.3.1\"]) == R.Rollback{\"13.4.3\"} : R.Move}",
     "",
@@ -3373,7 +3531,7 @@ def rollback_to_previous() -> String:
 
 def newest_in_index() -> String:
   String.join([
-    "# LAWS.bend, line 164",
+    "# LAWS.bend, line 180",
     "law newest_in_index:",
     "  {R.newest([\"13.4.3\", \"13.5.0\", \"13.3.1\", \"\", \"README\"]) == \"13.5.0\" : String}",
     "",
@@ -3475,7 +3633,7 @@ def newest_in_index() -> String:
 
 def newest_of_nothing() -> String:
   String.join([
-    "# LAWS.bend, line 167",
+    "# LAWS.bend, line 183",
     "law newest_of_nothing:",
     "  {R.newest([\"\"]) == \"\" : String}",
     "",
@@ -3577,7 +3735,7 @@ def newest_of_nothing() -> String:
 
 def conf_value() -> String:
   String.join([
-    "# LAWS.bend, line 170",
+    "# LAWS.bend, line 186",
     "law conf_value:",
     "  {R.conf.get(\"pkgs\", [\"redist http://redist\", \"pkgs  cccl cuda_nvcc\"]) == \"cccl cuda_nvcc\" : String}",
     "",
@@ -3630,7 +3788,7 @@ def conf_value() -> String:
 
 def history_versions() -> String:
   String.join([
-    "# LAWS.bend, line 173",
+    "# LAWS.bend, line 189",
     "law history_versions:",
     "  {R.hist.versions([\"13.5.0 /nix/store/a\", \"13.4.3 /nix/store/b\"]) == [\"13.5.0\", \"13.4.3\"] : List<&2, String>}",
     "",
@@ -3676,7 +3834,7 @@ def history_versions() -> String:
 
 def sums_with_full_paths() -> String:
   String.join([
-    "# LAWS.bend, line 176",
+    "# LAWS.bend, line 192",
     "law sums_with_full_paths:",
     "  {R.verify(one(), \"0123456789012345678901234567890123456789012345678901234567890123  /var/lib/lab/dl/cuda_crt/a.tar.xz\\n\") ==",
     "    [R.Ok{\"sha256 cuda_crt\"}] : List<&2, R.Gate>}",
@@ -3770,7 +3928,7 @@ def sums_with_full_paths() -> String:
 
 def failed_run_gate() -> String:
   String.join([
-    "# LAWS.bend, line 180",
+    "# LAWS.bend, line 196",
     "law failed_run_gate:",
     "  {R.gate.of(\"build1\", 1, \"error: hash mismatch\\n\") == R.Bad{\"build1\", \"exit 1: error: hash mismatch\"} : R.Gate}",
     "",
@@ -3788,7 +3946,7 @@ def failed_run_gate() -> String:
 
 def signer_of_path_info() -> String:
   String.join([
-    "# LAWS.bend, line 183",
+    "# LAWS.bend, line 199",
     "law signer_of_path_info:",
     "  {R.signer(\"/nix/store/abc-cuda-lab-toolkit-13.5.0\\tlab-cache-1:AAAA==\\n\") == \"lab-cache-1\" : String}",
     "",
@@ -3849,7 +4007,7 @@ def signer_of_path_info() -> String:
 
 def unsigned_path_info() -> String:
   String.join([
-    "# LAWS.bend, line 186",
+    "# LAWS.bend, line 202",
     "law unsigned_path_info:",
     "  {R.signed.by(R.signer(\"/nix/store/abc-cuda-lab-toolkit-13.5.0\\n\")) == None{} : Maybe<&2, String>}",
     "",
@@ -3913,7 +4071,7 @@ def unsigned_path_info() -> String:
 
 def out_path_is_last_line() -> String:
   String.join([
-    "# LAWS.bend, line 189",
+    "# LAWS.bend, line 205",
     "law out_path_is_last_line:",
     "  {R.last.line(\"/nix/store/abc-x.drv\\n/nix/store/def-cuda-lab-toolkit-13.5.0\\n\\n\") == \"/nix/store/def-cuda-lab-toolkit-13.5.0\" : String}",
     "",
@@ -3948,7 +4106,7 @@ def out_path_is_last_line() -> String:
 
 def what_nix_will_build() -> String:
   String.join([
-    "# LAWS.bend, line 192",
+    "# LAWS.bend, line 208",
     "law what_nix_will_build:",
     "  {R.line.with(\"will be built\", String.lines(\"lab-build: toolkit\\nthis derivation will be built:\\n  /nix/store/x.drv\\n\")) == \"this derivation will be built:\" : String}",
     "",
@@ -3965,7 +4123,7 @@ def what_nix_will_build() -> String:
 
 def no_rollback_from_first() -> String:
   String.join([
-    "# LAWS.bend, line 195",
+    "# LAWS.bend, line 211",
     "law no_rollback_from_first:",
     "  {R.move.is_hold(R.rollback([\"13.4.3\"])) == True{} : Bool}",
     "",

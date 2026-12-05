@@ -60,19 +60,23 @@ let
     };
   };
 
-  alert = name: expr: for: severity: summary: {
-    alert = name;
-    inherit expr;
-    labels.severity = severity;
-    annotations = {
-      inherit summary;
-      runbook = "docs/RUNBOOK.md#${lib.toLower name}";
-    };
-  } // lib.optionalAttrs (for != null) { inherit for; };
+  alert =
+    name: expr: for: severity: summary:
+    {
+      alert = name;
+      inherit expr;
+      labels.severity = severity;
+      annotations = {
+        inherit summary;
+        runbook = "docs/RUNBOOK.md#${lib.toLower name}";
+      };
+    }
+    // lib.optionalAttrs (for != null) { inherit for; };
 
   probeDown =
     p: name: what:
-    alert name ''probe_success{probe="${p}"} == 0'' t.slo.probeFor "critical" "${what} (${probes.${p}.target}) fails its probe";
+    alert name ''probe_success{probe="${p}"} == 0'' t.slo.probeFor "critical"
+      "${what} (${probes.${p}.target}) fails its probe";
 
   rules = {
     groups = [
@@ -88,7 +92,10 @@ let
           # (docs/SLO.md); 14.4x burns 2% of the budget in an hour
           (alert "LabChannelFastBurn"
             ''(1 - avg_over_time(probe_success{probe="channel"}[5m])) > (14.4 * 0.005) and (1 - avg_over_time(probe_success{probe="channel"}[1h])) > (14.4 * 0.005)''
-            null "critical" "the channel burns its error budget 14.4 times too fast")
+            null
+            "critical"
+            "the channel burns its error budget 14.4 times too fast"
+          )
           (probeDown "cache" "LabCacheDown" "the binary cache")
           (probeDown "channel" "LabChannelDown" "the channel")
           (probeDown "redist" "LabRedistDown" "the redist mirror")
@@ -96,17 +103,30 @@ let
           (alert "LabVmDown" ''up{job="node"} == 0'' "1m" "critical" "a VM's node_exporter does not answer")
           (alert "LabDiskFull"
             ''node_filesystem_avail_bytes{fstype=~"ext4|xfs"} / node_filesystem_size_bytes{fstype=~"ext4|xfs"} < 0.10''
-            "5m" "warning" "a VM's disk is over 90% full")
+            "5m"
+            "warning"
+            "a VM's disk is over 90% full"
+          )
           (alert "LabBackupStale"
             ''time() - lab_backup_last_success_timestamp_seconds{copy="primary"} > ${toString hours} * 3600''
-            null "critical" "the primary backup is older than ${toString hours} h")
+            null
+            "critical"
+            "the primary backup is older than ${toString hours} h"
+          )
           (alert "LabMirrorStale"
             ''time() - lab_backup_last_success_timestamp_seconds{copy="mirror"} > ${toString hours} * 3600''
-            null "warning" "the mirror is older than ${toString hours} h")
+            null
+            "warning"
+            "the mirror is older than ${toString hours} h"
+          )
           (alert "LabBackupMissing" ''absent(lab_backup_last_success_timestamp_seconds{copy="primary"})''
-            "${toString hours}h" "critical" "no backup has reported in ${toString hours} h")
+            "${toString hours}h"
+            "critical"
+            "no backup has reported in ${toString hours} h"
+          )
           (alert "LabBackupDrillFailed" "lab_backup_drill_ok == 0" null "critical"
-            "the last restore drill did not give back every file of live")
+            "the last restore drill did not give back every file of live"
+          )
           # always firing: the path Prometheus -> Alertmanager works
           (alert "Watchdog" "vector(1)" null "none" "always firing: alerting works")
         ];
@@ -115,7 +135,9 @@ let
   };
 
   # the alerts' names, for nix/facts.nix
-  alertNames = lib.concatMap (g: lib.concatMap (r: lib.optional (r ? alert) r.alert) g.rules) rules.groups;
+  alertNames = lib.concatMap (
+    g: lib.concatMap (r: lib.optional (r ? alert) r.alert) g.rules
+  ) rules.groups;
 
   # the "lab" dashboard: provisioned, read from the store
   panel = id: title: type: pos: unit: targets: {
@@ -136,7 +158,14 @@ let
       legendFormat = q.legend or "";
     }) targets;
   };
-  at = x: y: w: h: { inherit x y w h; };
+  at = x: y: w: h: {
+    inherit
+      x
+      y
+      w
+      h
+      ;
+  };
   dashboard = {
     uid = "lab";
     title = "cuda-release-lab";
@@ -175,7 +204,9 @@ let
           legend = "{{vm}}";
         }
       ])
-      (panel 7 "Alerts firing" "table" (at 0 12 24 6) "none" [ { expr = ''ALERTS{alertstate="firing"}''; } ])
+      (panel 7 "Alerts firing" "table" (at 0 12 24 6) "none" [
+        { expr = ''ALERTS{alertstate="firing"}''; }
+      ])
     ];
   };
 
@@ -196,12 +227,7 @@ let
     users.users.root.openssh.authorizedKeys.keyFiles = [ "${keys}/ci.pub" ];
   };
 
-  sources = lib.concatLists (
-    lib.mapAttrsToList (
-      n: v:
-      map (d: "${n}:${d}") (v.state or [ ])
-    ) t.vms
-  );
+  sources = lib.concatLists (lib.mapAttrsToList (n: v: map (d: "${n}:${d}") (v.state or [ ])) t.vms);
   mirrorHost = lib.head (lib.attrNames (lib.filterAttrs (n: v: (v.backup or "") == "mirror") t.vms));
   backupConf = ''
     repo /var/lib/restic

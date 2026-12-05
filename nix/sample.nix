@@ -3,7 +3,11 @@
 { runCommand, toolkit }:
 runCommand "cuda-lab-sample-${toolkit.version}" { nativeBuildInputs = [ toolkit ]; } ''
   nvcc --version | tee nvcc.txt
-  grep -q "release ${builtins.concatStringsSep "." (builtins.genList (i: builtins.elemAt (builtins.splitVersion toolkit.version) i) 2)}" nvcc.txt
+  grep -q "release ${
+    builtins.concatStringsSep "." (
+      builtins.genList (i: builtins.elemAt (builtins.splitVersion toolkit.version) i) 2
+    )
+  }" nvcc.txt
   nvcc -arch=sm_90 -o hello ${../sample/hello.cu}
   cuobjdump --list-elf hello | tee elf.txt
   grep -q sm_90 elf.txt

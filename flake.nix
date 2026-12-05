@@ -8,7 +8,11 @@
   inputs.bend-frp.url = "github:hhefesto/bend-frp";
 
   outputs =
-    { self, nixpkgs, bend-frp }:
+    {
+      self,
+      nixpkgs,
+      bend-frp,
+    }:
     let
       system = "x86_64-linux";
       # CUDA is unfree: allowed here, for these packages only
@@ -89,20 +93,21 @@
         '';
 
       # crl: spec/crl.bend compiled (bend -o, through clang)
-      crl = pkgs.runCommandCC "crl"
-        {
-          nativeBuildInputs = [
-            bend
-            pkgs.clang
-          ];
-        }
-        ''
-          export HOME=$TMPDIR BEND_NO_TELEMETRY=1
-          cp -r ${crlSrc} w && chmod -R u+w w && cd w
-          mkdir -p $out/bin
-          bend spec/crl.bend -o $out/bin/crl
-          $out/bin/crl compat 13.5.37 620.70.06 | grep -q full
-        '';
+      crl =
+        pkgs.runCommandCC "crl"
+          {
+            nativeBuildInputs = [
+              bend
+              pkgs.clang
+            ];
+          }
+          ''
+            export HOME=$TMPDIR BEND_NO_TELEMETRY=1
+            cp -r ${crlSrc} w && chmod -R u+w w && cd w
+            mkdir -p $out/bin
+            bend spec/crl.bend -o $out/bin/crl
+            $out/bin/crl compat 13.5.37 620.70.06 | grep -q full
+          '';
 
       tools = pkgs.runCommand "crl-tools" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
         mkdir -p $out/bin
@@ -117,7 +122,10 @@
       toolkitOf =
         release: mirror:
         pkgs.callPackage ./nix/toolkit.nix (
-          { pins = import (./pins + "/${release}.nix"); } // lib.optionalAttrs (mirror != null) { inherit mirror; }
+          {
+            pins = import (./pins + "/${release}.nix");
+          }
+          // lib.optionalAttrs (mirror != null) { inherit mirror; }
         );
       toolkits = lib.genAttrs topology.releases (r: toolkitOf r null);
 
@@ -136,6 +144,7 @@
         }
       );
       sampleOf = tk: pkgs.callPackage ./nix/sample.nix { toolkit = tk; };
+      cacheBackends = topology.cache.backends;
       # every check but the VMs, for `nix run .#gates`
       gateNames = [
         "proofs"
@@ -190,22 +199,40 @@
       '';
     in
     {
-      packages.${system} =
-        {
-          inherit crl tools bend www;
-          default = crl;
-          # every claim, table and card of the deck, with its kind and source
-          claims = inDeck "claims" "bend Claims.bend > $out";
-          # the lab's VMs, to start and work in by hand (its Python REPL:
-          # start_all(), ci.shell_interact(), ...)
-          lab = lab.driverInteractive;
-        }
-        // lib.mapAttrs' (r: tk: lib.nameValuePair "toolkit-${attr r}" tk) toolkits
-        // lib.mapAttrs' (r: tk: lib.nameValuePair "sample-${attr r}" (sampleOf tk)) toolkits;
+      packages.${system} = {
+        inherit
+          crl
+          tools
+          bend
+          www
+          ;
+        default = crl;
+        # every claim, table and card of the deck, with its kind and source
+        claims = inDeck "claims" "bend Claims.bend > $out";
+        # the lab's VMs, to start and work in by hand (its Python REPL:
+        # start_all(), ci.shell_interact(), ...)
+        lab = lab.driverInteractive;
+      }
+      // lib.mapAttrs' (r: tk: lib.nameValuePair "toolkit-${attr r}" tk) toolkits
+      // lib.mapAttrs' (r: tk: lib.nameValuePair "sample-${attr r}" (sampleOf tk)) toolkits;
 
       checks.${system} = {
         # the VMs and every drill (slow without /dev/kvm)
         inherit lab;
+      }
+      # each backend of the cache (nix/cache.nix), the same test for each
+      // lib.genAttrs' cacheBackends (
+        b:
+        lib.nameValuePair "cache-${b}" (
+          pkgs.testers.runNixOSTest (
+            import ./nix/cache-test.nix {
+              inherit pkgs lib;
+              backend = b;
+            }
+          )
+        )
+      )
+      // {
         # the laws hold: Bend's checker, then BendTT's kernel
         proofs = pkgs.runCommand "crl-proofs" { nativeBuildInputs = [ bend ]; } ''
           export HOME=$TMPDIR BEND_NO_TELEMETRY=1
@@ -246,39 +273,136 @@
         '';
         inherit www;
         # the committed pins are what crl writes from the committed manifests
-        pins = pkgs.runCommand "crl-pins" { nativeBuildInputs = [ crl tools ]; } ''
-          for r in ${toString topology.releases}; do
-            manifest.sh ${./redist}/redistrib_$r.json ${toString topology.packages} > m
-            crl pins m > p
-            diff -u ${./pins}/$r.nix p
-          done
-          touch $out
-        '';
+        pins =
+          pkgs.runCommand "crl-pins"
+            {
+              nativeBuildInputs = [
+                crl
+                tools
+              ];
+            }
+            ''
+              for r in ${toString topology.releases}; do
+                manifest.sh ${./redist}/redistrib_$r.json ${toString topology.packages} > m
+                crl pins m > p
+                diff -u ${./pins}/$r.nix p
+              done
+              touch $out
+            '';
       };
 
-      # nix run .#gates [--lab]: every gate and its must-fail test, here on
-      # olimpo (the lab's rule: no remote server, so no CI service); --lab
-      # adds the VMs (slow under TCG)
-      apps.${system}.gates = {
-        type = "app";
-        program = lib.getExe (
-          pkgs.writeShellApplication {
-            name = "gates";
-            text = ''
-              gates="${toString gateNames}"
-              [ "''${1:-}" = --lab ] && gates="$gates lab"
-              fail=0
-              for g in $gates; do
-                if nix build --no-link -L ".#checks.${system}.$g" > "''${TMPDIR:-/tmp}/gate-$g.log" 2>&1; then
-                  echo "pass  $g"
-                else
-                  echo "FAIL  $g  (''${TMPDIR:-/tmp}/gate-$g.log)"; fail=1
-                fi
-              done
-              exit $fail
-            '';
-          }
-        );
+      # nix run .#cache-publish: crl, its tools and the deck, signed here
+      # with cuda-release-lab-1, to cache.hhefesto.dev/cuda-release-lab;
+      # `--dry-run` signs into the file cache and uploads nothing. Each
+      # closure passes crl's `publish` gate first (nothing unfree in it).
+      apps.${system} = {
+        cache-publish = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "cache-publish";
+              runtimeInputs = [
+                crl
+                pkgs.nix
+                pkgs.curl
+                pkgs.rsync
+                pkgs.openssh
+                pkgs.findutils
+                pkgs.gawk
+                pkgs.coreutils
+              ];
+              text =
+                let
+                  p = topology.cache.public;
+                  # NVIDIA's: every toolkit and every tarball it is made from
+                  # (names only: the app does not carry them)
+                  unfree = pkgs.writeText "crl-unfree" (
+                    builtins.unsafeDiscardStringContext (
+                      lib.concatMapStringsSep "\n" (
+                        tk: lib.concatStringsSep "\n" ([ "${tk}" ] ++ map toString (lib.attrValues tk.passthru.srcs))
+                      ) (lib.attrValues toolkits)
+                      + "\n"
+                    )
+                  );
+                  tops = [
+                    crl
+                    tools
+                    www
+                  ];
+                  # what a person would also try: the sample links CUDA's runtime
+                  refused = lib.mapAttrsToList (_: sampleOf) toolkits;
+                in
+                ''
+                  dry=0; [ "''${1:-}" = --dry-run ] && dry=1
+                  [ $dry = 1 ] || [ -t 0 ] || { echo "cache-publish uploads: a person runs it, at a terminal"; exit 1; }
+                  key=''${CRL_PUBLIC_KEY:-$HOME/.config/cuda-release-lab/${p.key}.secret}
+                  if [ ! -f "$key" ]; then
+                    mkdir -p "$(dirname "$key")"; (umask 077; nix-store --generate-binary-cache-key ${p.key} "$key" "''${key%.secret}.public")
+                    echo "new key: $(cat "''${key%.secret}.public")"
+                  fi
+                  work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+                  files=''${CRL_PUBLIC_FILES:-$HOME/.cache/cuda-release-lab-cache}
+                  mkdir -p "$files"
+                  # the gate, in Bend: each closure, then the sample's (refused)
+                  for t in ${toString tops}; do
+                    nix path-info -r "$t" > "$work/closure"
+                    printf '%s  ' "$(basename "$t")"; crl publish ${unfree} "$work/closure"
+                  done
+                  for t in ${toString refused}; do
+                    nix path-info -r "$t" > "$work/closure"
+                    printf '%s  ' "$(basename "$t")"
+                    if crl publish ${unfree} "$work/closure"; then echo "the gate let an unfree closure through"; exit 1; fi
+                  done
+                  nix path-info -r ${toString tops} | sort -u > "$work/all"
+                  # what cache.nixos.org has, a client takes from there
+                  sed 's|^/nix/store/\([a-z0-9]*\)-.*|\1|' "$work/all" \
+                    | xargs -P 32 -I{} curl -s -o /dev/null -w '%{http_code} {}\n' "https://cache.nixos.org/{}.narinfo" \
+                    | awk '$1 == 200 { print $2 }' | sort -u > "$work/upstream"
+                  grep -v -F -f "$work/upstream" "$work/all" > "$work/push" || true
+                  echo "closure $(wc -l < "$work/all") paths; on cache.nixos.org $(wc -l < "$work/upstream"); to sign and upload $(wc -l < "$work/push")"
+                  nix --extra-experimental-features nix-command copy --to "file://$files?compression=zstd&secret-key=$key" ${toString tops}
+                  echo nix-cache-info > "$work/nars"
+                  : > "$work/narinfos"
+                  while read -r q; do
+                    h=''${q#/nix/store/}; h=''${h%%-*}
+                    sed -n 's/^URL: //p' "$files/$h.narinfo" >> "$work/nars"
+                    echo "$h.narinfo" >> "$work/narinfos"
+                  done < "$work/push"
+                  if [ $dry = 1 ]; then echo "dry run: signed into $files, nothing uploaded"; exit 0; fi
+                  ssh="ssh -i $HOME/.ssh/id_ed25519 -o IdentitiesOnly=yes"
+                  # the archives first, then the .narinfo files that point at them
+                  rsync -rt --chmod=D755,F644 -e "$ssh" --files-from="$work/nars" "$files/" "${p.rsync}"
+                  rsync -rt --chmod=D755,F644 -e "$ssh" --files-from="$work/narinfos" "$files/" "${p.rsync}"
+                  echo "substituter: ${p.url}  trusted key: $(cat "''${key%.secret}.public")"
+                '';
+            }
+          );
+        };
+
+        # nix run .#gates [--lab]: every gate and its must-fail test, here on
+        # olimpo (the lab's rule: no remote server, so no CI service); --lab
+        # adds the VMs (slow under TCG)
+        gates = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "gates";
+              text = ''
+                gates="${toString gateNames}"
+                [ "''${1:-}" = --lab ] && gates="$gates ${lib.concatMapStringsSep " " (b: "cache-${b}") cacheBackends} lab"
+                fail=0
+                for g in $gates; do
+                  if nix build --no-link -L ".#checks.${system}.$g" > "''${TMPDIR:-/tmp}/gate-$g.log" 2>&1; then
+                    echo "pass  $g"
+                  else
+                    echo "FAIL  $g  (''${TMPDIR:-/tmp}/gate-$g.log)"; fail=1
+                  fi
+                done
+                exit $fail
+              '';
+            }
+          );
+        };
       };
 
       formatter.${system} = pkgs.nixfmt;

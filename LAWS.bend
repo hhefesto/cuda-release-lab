@@ -125,6 +125,22 @@ law trusted_key_accepted:
 law other_key_refused:
   {R.accept(Some{"cache.nixos.org-1"}, ["lab-cache-1"]) == False{} : Bool}
 
+# Nothing unfree reaches a public cache
+# -------------------------------------
+
+# for every list of unfree paths, an empty closure may go
+law empty_closure_public:
+  for u: List<&2, String>
+  {R.publish(u, []) == R.Ok{"public: nothing unfree in the closure"} : R.Gate}
+
+law free_closure_public:
+  {R.publish(["/nix/store/b-cuda_nvcc"], ["/nix/store/a-crl", "/nix/store/c-glibc"]) ==
+    R.Ok{"public: nothing unfree in the closure"} : R.Gate}
+
+law unfree_closure_stays:
+  {R.gates.why([R.publish(["/nix/store/b-cuda_nvcc"], ["/nix/store/a-crl", "/nix/store/b-cuda_nvcc"])]) ==
+    ["public: unfree, stays in the lab: /nix/store/b-cuda_nvcc"] : List<&2, String>}
+
 # The channel
 # -----------
 

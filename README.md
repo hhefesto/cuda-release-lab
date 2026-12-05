@@ -22,10 +22,11 @@ The deck: https://cuda-release-lab.hhefesto.dev (`deck/`, a bend-frp page).
 | `spec/Release.bend` | the decisions: versions, manifests, changes, pins, gates, compatibility, signatures, the channel |
 | `spec/Ops.bend` | running it: the rules the lab as built must pass, backups (freshness, the mirror's copy, retention), the restore drill, the metrics |
 | `spec/crl.bend` | `crl`, the lab's one command (`cycle`, `build`, `back`, `client`, `backup`, `restore`, and the pure ones) |
-| `LAWS.bend`, `PROOF.bend` | 44 laws of the release and their proofs (`bend PROOF.bend --verdict`) |
+| `LAWS.bend`, `PROOF.bend` | 47 laws of the release (three keep anything unfree out of a public cache) and their proofs (`bend PROOF.bend --verdict`) |
 | `OPS_LAWS.bend`, `OPS_PROOF.bend` | 26 laws of running the lab and their proofs (directo's backup laws among them) |
 | `spec/OpsCheck.bend`, `spec/OpsBad.bend`, `spec/FALSE.bend`, `spec/OPS_FALSE.bend` | the facts pass every rule; bad facts fail, naming exactly what is wrong; false laws are refused |
 | `nix/lab.nix` | the VMs and the drills, as a NixOS test |
+| `nix/cache.nix`, `nix/cache-test.nix` | the binary cache, pluggable: `s3` (Garage; the default), `files`, `harmonia`, all at `cache:5000`, signed by `lab-cache-1`; one three-VM test for each (`checks.cache-<backend>`) |
 | `nix/ops.nix` | node_exporter everywhere; `monitor` (Prometheus, blackbox, Alertmanager, Grafana, the mirror); `backup` (restic, nightly) |
 | `nix/facts.nix` | `spec/Facts.bend` read off the VMs as built: monitor's scrape targets and alert rules, backup's config, the runbook's sections |
 | `docs/SLO.md`, `docs/RUNBOOK.md` | what the lab promises and how it is measured; what to do about each alert |
@@ -39,7 +40,7 @@ The deck: https://cuda-release-lab.hhefesto.dev (`deck/`, a bend-frp page).
 | forge | git daemon: where `crl cycle` pushes the pins (state: backed up) |
 | ci | `crl cycle`, `crl build`, `crl back` |
 | build1, build2 | Nix builds over ssh; harmonia, unsigned |
-| cache | harmonia signing with `lab-cache-1`; the channel (`/channel/current`, `/channel/history`; state: backed up) |
+| cache | the binary cache at `:5000`, signed with `lab-cache-1`: Garage (S3) behind nginx by default, or files, or harmonia (`infra/topology.nix`, `cache.backend`); the channel (`/channel/current`, `/channel/history`; state: backed up) |
 | client | `crl client`: signed paths only; driver check; nvcc |
 | monitor | Prometheus (`lab-query`), blackbox probes, Alertmanager (`lab-alerts`), Grafana (`:3000`, dashboard `cuda-release-lab`); the restic mirror |
 | backup | restic: `crl backup` (02:15 nightly), `crl restore HOST` |
@@ -60,6 +61,32 @@ Without `/dev/kvm` QEMU emulates, and the lab is slow; it runs the same.
 There is no CI service: the lab's rule is no remote server, so the gates run
 on olimpo (`nix run .#gates`), and the lab's own pipeline runs on its `ci` VM.
 
+## The cache: any backend, and a public one
+
+Every backend of the lab's cache answers at `http://cache:5000` and signs
+with `lab-cache-1`, so nothing else in the lab changes when it does.
+`infra/topology.nix` picks one:
+
+| backend | holds the NARs | holds the key | test |
+|---|---|---|---|
+| `s3` (default) | Garage (S3); nginx serves the bucket | nobody serving: signed once, at upload | `checks.cache-s3` |
+| `files` | a directory of signed files; darkhttpd | nobody serving | `checks.cache-files` |
+| `harmonia` | the cache VM's Nix store | the cache VM (signs as it serves) | `checks.cache-harmonia` |
+
+S3 is the default: it is the shape of cache.nixos.org. Each test: the
+cache takes a closure from a builder that signs nothing; a client trusting
+another key refuses it; the client trusting `lab-cache-1` takes it; the
+backend stops, `:5000` stops answering, it starts and answers again.
+
+Outside the lab, `nix run .#cache-publish` (a person, on olimpo) signs what
+the lab makes that is free (`crl`, its tools, the deck) with
+`cuda-release-lab-1`, whose secret never leaves olimpo, and uploads what
+cache.nixos.org lacks to `https://cache.hhefesto.dev/cuda-release-lab`, the
+way directo's cache is fed. Each closure passes `crl publish` first
+(`spec/Release.bend`; laws `unfree_closure_stays`, `free_closure_public`,
+`empty_closure_public`): any toolkit or NVIDIA tarball in it, and it stays
+in the lab. `--dry-run` signs locally and uploads nothing.
+
 ## Drills
 
 | drill | what goes wrong | what stops it |
@@ -71,7 +98,7 @@ on olimpo (`nix run .#gates`), and the lab's own pipeline runs on its `ci` VM.
 | d6 | 13.5.0 found bad after release | `crl back`: the channel to 13.4.3; the client follows |
 | d7 | a restore aimed at the channel, which is still there | `crl restore`: refused, a restore never overwrites live |
 | d8 | forge's repository deleted | `crl restore forge`: back from the newest snapshot, owned by git, every file compared; the same history (r1, r2); the time is the run's `rto` |
-| d9 | the cache's harmonia stopped | the probe fails, `LabCacheDown` fires in Alertmanager; harmonia back, it resolves (r3); the times are the run's `alert` row |
+| d9 | the cache's backend stopped (Garage) | the probe fails, `LabCacheDown` fires in Alertmanager; it comes back, it resolves (r3); the times are the run's `alert` row |
 
 Every backup (`b1`) also restores its snapshot and compares every file with
 live before it counts, and Prometheus alerts when a copy is older than 25 h

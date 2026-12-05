@@ -92,20 +92,11 @@ let
   };
 
   # the lab's keys: no secret, the lab's own and only for it
-  keys =
-    pkgs.runCommand "lab-keys"
-      {
-        nativeBuildInputs = [
-          pkgs.nix
-          pkgs.openssh
-        ];
-      }
-      ''
-        mkdir -p $out
-        export NIX_STATE_DIR=$TMPDIR/state
-        nix-store --generate-binary-cache-key lab-cache-1 $out/cache.secret $out/cache.public
-        ssh-keygen -q -t ed25519 -N "" -C lab-ci -f $out/ci
-      '';
+  keys = import ./keys.nix { inherit pkgs; };
+
+  # the cache's backend (nix/cache.nix): topology.nix picks it; every one
+  # serves http://cache:5000, signed by lab-cache-1
+  cacheB = (import ./cache.nix { inherit pkgs lib keys; }).${t.cache.backend};
 
   # NVIDIA's layout: redistrib_X.Y.Z.json beside <pkg>/linux-x86_64/<tarball>
   mirror = pkgs.runCommand "lab-mirror" { } (
@@ -169,12 +160,13 @@ let
       pkgs.coreutils
       pkgs.gnugrep
       pkgs.nix
+      cacheB.put
     ];
     text = ''
       d=/var/www/channel; mkdir -p $d; touch $d/history
       case $1 in
         set)
-          nix --extra-experimental-features nix-command copy --no-check-sigs --from "$5" "$3"
+          lab-cache-put "$3" "$5"
           { echo "$2 $3 $4"; cat $d/history; } > $d/h.new && mv $d/h.new $d/history
           ;;
         back)
@@ -329,18 +321,17 @@ in
     cache =
       { ... }:
       {
-        imports = [ common ];
+        imports = [
+          common
+          cacheB.module
+        ];
         virtualisation = {
-          memorySize = t.vms.cache.ram;
+          memorySize = lib.max t.vms.cache.ram cacheB.ram;
           diskSize = 4096;
           writableStoreUseTmpfs = false;
         };
         services.openssh.enable = true;
         users.users.root.openssh.authorizedKeys.keyFiles = [ "${keys}/ci.pub" ];
-        services.harmonia.cache = {
-          enable = true;
-          signKeyPaths = [ "${keys}/cache.secret" ];
-        };
         services.nginx = {
           enable = true;
           virtualHosts.cache = {
@@ -429,7 +420,7 @@ in
     for m in vms:
         m.wait_for_unit("multi-user.target")
         m.wait_for_unit("prometheus-node-exporter.service")
-    cache.wait_for_unit("harmonia.socket")
+    ${lib.concatMapStringsSep "\n" (u: "cache.wait_for_unit(\"${u}\")") cacheB.ready}
     build1.wait_for_unit("harmonia.socket")
     build2.wait_for_unit("harmonia.socket")
     redist.wait_for_unit("nginx.service")
@@ -489,11 +480,11 @@ in
     # fires in Alertmanager; the cache comes back, the alert resolves
     record("m1-alerts-quiet", monitor, "lab-alerts", True)
     t_down = time.time()
-    cache.succeed("systemctl stop harmonia.socket harmonia.service")
+    cache.succeed("systemctl stop ${toString cacheB.units}")
     monitor.wait_until_succeeds("lab-alerts | grep -q '^LabCacheDown  active'", timeout=900)
     t_fired = time.time() - t_down
     record("d9-cache-down", monitor, "lab-alerts; lab-query 'probe_success'", True)
-    cache.succeed("systemctl start harmonia.socket")
+    cache.succeed("systemctl start ${toString cacheB.units}")
     t_up = time.time()
     monitor.wait_until_fails("lab-alerts | grep -q '^LabCacheDown'", timeout=900)
     t_resolved = time.time() - t_up

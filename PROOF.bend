@@ -85,6 +85,15 @@ def Laws.trusted_key_accepted():
 def Laws.other_key_refused():
   {==}
 
+def Laws.empty_closure_public(u):
+  {==}
+
+def Laws.free_closure_public():
+  {==}
+
+def Laws.unfree_closure_stays():
+  {==}
+
 def Laws.failed_gate_holds(n, w, gs, cur, new):
   {==}
 

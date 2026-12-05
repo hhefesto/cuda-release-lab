@@ -47,7 +47,9 @@ stdenv.mkDerivation {
   installPhase = ''
     runHook preInstall
     mkdir -p $out
-    ${lib.concatMapStringsSep "\n" (s: "tar -xJf ${s} --strip-components=1 -C $out") (lib.attrValues srcs)}
+    ${lib.concatMapStringsSep "\n" (s: "tar -xJf ${s} --strip-components=1 -C $out") (
+      lib.attrValues srcs
+    )}
     rm -rf $out/LICENSE $out/*.txt $out/share/doc 2>/dev/null || true
     # cccl's headers sit in include/cccl; nvcc.profile already looks there.
     # It links from lib64, where NVIDIA's installer puts the libraries.

@@ -91,6 +91,16 @@ def cmd.compat(+toolkit: String, +driver: String) -> IO(Unit):
     IO.print("CUDA " ++ toolkit ++ " on driver " ++ driver ++ ": " ++ R.fit.show(f))
     exit.if(Bool.not(R.fit.ok(f)))
 
+# publish UNFREE CLOSURE: may CLOSURE (store paths, one a line) go to a
+# public cache, given the lab's UNFREE paths?
+def cmd.publish(unfree: String, closure: String) -> IO(Unit):
+  do IO<Unit>:
+    u : String <- file.text(unfree)
+    c : String <- file.text(closure)
+    +g : R.Gate = R.publish(R.nonempty(String.lines(u)), R.nonempty(String.lines(c)))
+    IO.print(R.gate.show(g))
+    exit.if(Bool.not(List.is_empty(&2, String, R.gates.why([g]))))
+
 def cmd.repro(n: String, h1: String, h2: String) -> IO(Unit):
   do IO<Unit>:
     +g : R.Gate = R.repro(n, h1, h2)
@@ -564,7 +574,7 @@ def cmd.restore(conf: String, +host: String) -> IO(Unit):
 
 def usage() -> IO(Unit):
   do IO<Unit>:
-    IO.print("usage: crl changes OLD NEW | pins NEW | verify MANIFEST SUMS | compat TOOLKIT DRIVER | repro NAME H1 H2 | promote GATES CUR NEW | rollback HISTORY")
+    IO.print("usage: crl changes OLD NEW | pins NEW | verify MANIFEST SUMS | compat TOOLKIT DRIVER | repro NAME H1 H2 | publish UNFREE CLOSURE | promote GATES CUR NEW | rollback HISTORY")
     IO.exit(2)
 
 def args.main(argv: List<String>) -> IO(Unit):
@@ -577,6 +587,8 @@ def args.main(argv: List<String>) -> IO(Unit):
       cmd.verify(a, b)
     case _ <> "compat" <> a <> b <> Nil{}:
       cmd.compat(a, b)
+    case _ <> "publish" <> a <> b <> Nil{}:
+      cmd.publish(a, b)
     case _ <> "repro" <> a <> b <> c <> Nil{}:
       cmd.repro(a, b, c)
     case _ <> "promote" <> a <> b <> c <> Nil{}:
