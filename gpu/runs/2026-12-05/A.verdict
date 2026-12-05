@@ -1,0 +1,11 @@
+box: Quadro RTX 8000, driver 615.71.10
+CUDA 13.4.3 on 615.71.10: full: every feature of the toolkit
+CUDA 13.5.0 on 615.71.10: minor version compatibility only: driver 615.71.10 is older than 620.70.06, CUDA 13.5's own; ship SASS for the GPU (newer PTX can't be JIT-compiled)
+pass  CUDA 13.4.3 on driver 615.71.10 (full): probe-sass ran
+pass  CUDA 13.4.3 on driver 615.71.10 (full): probe-ptx ran
+pass  CUDA 13.4.3 on driver 615.71.10 (full): bang-gemm ran
+FAIL  CUDA 13.4.3 on driver 615.71.10 (full): bang-glascan wrong: the rules say ran
+pass  CUDA 13.5.0 on driver 615.71.10 (minor): probe-sass ran
+pass  CUDA 13.5.0 on driver 615.71.10 (minor): probe-ptx launch-refused
+pass  CUDA 13.5.0 on driver 615.71.10 (minor): bang-gemm ran
+FAIL  CUDA 13.5.0 on driver 615.71.10 (minor): bang-glascan wrong: the rules say ran

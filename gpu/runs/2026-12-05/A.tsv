@@ -1,0 +1,98 @@
+box	nvidia-smi	driver	615.71.10
+box	nvidia-smi	gpu	Quadro RTX 8000
+box	nvidia-smi	memory	49152 MiB
+box	libcuda	found	3
+box	release	list	13.4.3 13.5.0
+13.4.3	probe-sass	variant	sass
+13.4.3	probe-sass	cudart	13040
+13.4.3	probe-sass	driver_api	13040
+13.4.3	probe-sass	step	count	0	cudaSuccess
+13.4.3	probe-sass	devices	1
+13.4.3	probe-sass	gpu	Quadro RTX 8000
+13.4.3	probe-sass	sm	75
+13.4.3	probe-sass	step	malloc	0	cudaSuccess
+13.4.3	probe-sass	step	launch	0	cudaSuccess
+13.4.3	probe-sass	step	sync	0	cudaSuccess
+13.4.3	probe-sass	wrong	0
+13.4.3	probe-sass	result	ran
+13.4.3	probe-sass	rc	0
+13.4.3	probe-ptx	variant	ptx
+13.4.3	probe-ptx	cudart	13040
+13.4.3	probe-ptx	driver_api	13040
+13.4.3	probe-ptx	step	count	0	cudaSuccess
+13.4.3	probe-ptx	devices	1
+13.4.3	probe-ptx	gpu	Quadro RTX 8000
+13.4.3	probe-ptx	sm	75
+13.4.3	probe-ptx	step	malloc	0	cudaSuccess
+13.4.3	probe-ptx	step	launch	0	cudaSuccess
+13.4.3	probe-ptx	step	sync	0	cudaSuccess
+13.4.3	probe-ptx	wrong	0
+13.4.3	probe-ptx	result	ran
+13.4.3	probe-ptx	rc	0
+13.4.3	bang-gemm	build_rc	0
+13.4.3	bang-gemm	build_says	
+13.4.3	bang-gemm	built	yes
+13.4.3	bang-gemm	build_secs	2
+13.4.3	bang-gemm	rc	0
+13.4.3	bang-gemm	secs	0
+13.4.3	bang-gemm	ok	yes
+13.4.3	bang-gemm	says	ok bang-gemm, bit for bit
+13.4.3	bang-glascan	build_rc	0
+13.4.3	bang-glascan	build_says	
+13.4.3	bang-glascan	built	yes
+13.4.3	bang-glascan	build_secs	1
+13.4.3	bang-glascan	rc	1
+13.4.3	bang-glascan	secs	45
+13.4.3	bang-glascan	ok	no
+13.4.3	bang-glascan	says	bang-glascan: a check differs (see FAIL above)
+13.4.3	bang-glascan	fail	FAIL chunk 16: the bang (blocks), 1 leaf: first differing cell 1048849 of 1310720
+13.4.3	bang-glascan	fail	FAIL chunk 16: the bang (blocks), 8 leaves: first differing cell 1048849 of 1310720
+13.4.3	bang-glascan	fail	FAIL chunk 16: the bang (blocks), 64 leaves: first differing cell 1048849 of 1310720
+13.4.3	bang-glascan	fail	FAIL chunk 16: the bang (lanes), 8 leaves: first differing cell 1048849 of 1310720
+13.4.3	bang-glascan	fail	FAIL chunk 16: the bang (lanes), 64 leaves: first differing cell 1048849 of 1310720
+13.5.0	probe-sass	variant	sass
+13.5.0	probe-sass	cudart	13050
+13.5.0	probe-sass	driver_api	13040
+13.5.0	probe-sass	step	count	0	cudaSuccess
+13.5.0	probe-sass	devices	1
+13.5.0	probe-sass	gpu	Quadro RTX 8000
+13.5.0	probe-sass	sm	75
+13.5.0	probe-sass	step	malloc	0	cudaSuccess
+13.5.0	probe-sass	step	launch	0	cudaSuccess
+13.5.0	probe-sass	step	sync	0	cudaSuccess
+13.5.0	probe-sass	wrong	0
+13.5.0	probe-sass	result	ran
+13.5.0	probe-sass	rc	0
+13.5.0	probe-ptx	variant	ptx
+13.5.0	probe-ptx	cudart	13050
+13.5.0	probe-ptx	driver_api	13040
+13.5.0	probe-ptx	step	count	0	cudaSuccess
+13.5.0	probe-ptx	devices	1
+13.5.0	probe-ptx	gpu	Quadro RTX 8000
+13.5.0	probe-ptx	sm	75
+13.5.0	probe-ptx	step	malloc	0	cudaSuccess
+13.5.0	probe-ptx	step	launch	222	cudaErrorUnsupportedPtxVersion
+13.5.0	probe-ptx	result	launch-refused
+13.5.0	probe-ptx	rc	0
+13.5.0	bang-gemm	build_rc	0
+13.5.0	bang-gemm	build_says	
+13.5.0	bang-gemm	built	yes
+13.5.0	bang-gemm	build_secs	2
+13.5.0	bang-gemm	rc	0
+13.5.0	bang-gemm	secs	0
+13.5.0	bang-gemm	ok	yes
+13.5.0	bang-gemm	says	ok bang-gemm, bit for bit
+13.5.0	bang-glascan	build_rc	0
+13.5.0	bang-glascan	build_says	
+13.5.0	bang-glascan	built	yes
+13.5.0	bang-glascan	build_secs	1
+13.5.0	bang-glascan	rc	1
+13.5.0	bang-glascan	secs	35
+13.5.0	bang-glascan	ok	no
+13.5.0	bang-glascan	says	bang-glascan: a check differs (see FAIL above)
+13.5.0	bang-glascan	fail	FAIL chunk 16: the bang (blocks), 1 leaf: first differing cell 1048849 of 1310720
+13.5.0	bang-glascan	fail	FAIL chunk 16: the bang (blocks), 8 leaves: first differing cell 1048849 of 1310720
+13.5.0	bang-glascan	fail	FAIL chunk 16: the bang (blocks), 64 leaves: first differing cell 1048849 of 1310720
+13.5.0	bang-glascan	fail	FAIL chunk 16: the bang (lanes), 8 leaves: first differing cell 1048849 of 1310720
+13.5.0	bang-glascan	fail	FAIL chunk 16: the bang (lanes), 64 leaves: first differing cell 1048849 of 1310720
+box	done	at	2026-12-05T18:01:50Z

@@ -1,9 +1,54 @@
 {
   "nodes": {
-    "bend-frp": {
+    "agda2bend": {
       "inputs": {
+        "bend2": [
+          "ana",
+          "bend2"
+        ],
+        "nixpkgs": [
+          "ana",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1793287880,
+        "narHash": "sha256-p87CkFLFTd5jgXkyd7hsUSg5HKGIibcfte/R52wyTK8=",
+        "owner": "hhefesto",
+        "repo": "agda2bend",
+        "rev": "93c76d9187172eb02d003af240d71e16b443692d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "hhefesto",
+        "repo": "agda2bend",
+        "type": "github"
+      }
+    },
+    "ana": {
+      "inputs": {
+        "agda2bend": "agda2bend",
         "bend2": "bend2",
         "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1795982510,
+        "narHash": "sha256-kyMeYrjJ+V90fKDaSIBdiUdV54a7EjDHp94r4xpHd+o=",
+        "owner": "hhefesto",
+        "repo": "ana",
+        "rev": "b52eebe2619d8a34b0ee0598973078a809a1f2f4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "hhefesto",
+        "repo": "ana",
+        "type": "github"
+      }
+    },
+    "bend-frp": {
+      "inputs": {
+        "bend2": "bend2_2",
+        "nixpkgs": "nixpkgs_2"
       },
       "locked": {
         "lastModified": 1795983544,
@@ -20,6 +65,27 @@
       }
     },
     "bend2": {
+      "inputs": {
+        "nixpkgs": [
+          "ana",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1793708264,
+        "narHash": "sha256-nc1M5EKRw6k9xgIsHgsnjkSw/PjU7iD3mdr3OVC/yuI=",
+        "owner": "bendlang",
+        "repo": "bend",
+        "rev": "0ba4e5ec0d3c9e93d653883b9184488468040001",
+        "type": "github"
+      },
+      "original": {
+        "owner": "bendlang",
+        "repo": "bend",
+        "type": "github"
+      }
+    },
+    "bend2_2": {
       "inputs": {
         "nixpkgs": [
           "bend-frp",
@@ -59,6 +125,22 @@
     },
     "nixpkgs_2": {
       "locked": {
+        "lastModified": 1783522502,
+        "narHash": "sha256-iffAls3iaNTyJC2faYcUXSI+Gp02cDjYl+MygxKl2GI=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "0bb7ec54c8483066ec9d7720e780a5caa71f8612",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_3": {
+      "locked": {
         "lastModified": 1796087880,
         "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
         "owner": "NixOS",
@@ -75,8 +157,9 @@
     },
     "root": {
       "inputs": {
+        "ana": "ana",
         "bend-frp": "bend-frp",
-        "nixpkgs": "nixpkgs_2"
+        "nixpkgs": "nixpkgs_3"
       }
     }
   },

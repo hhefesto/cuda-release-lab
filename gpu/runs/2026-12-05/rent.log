@@ -1,0 +1,48 @@
+2026-12-05 11:58:07 build: the programs for 13.4.3 13.5.0, crl
+2026-12-05 11:58:30 bundle: 221M, box.sh and the links
+2026-12-05 11:58:30 olimpo dry run: 62 rows; crl refuses it (no driver), as it must
+2026-12-05 11:58:31 box A (full minor): 62198049 Q RTX 6000 11.943936000000003 615.71.10 0.13472222222222222
+2026-12-05 11:58:31 box B (refused):    20281606 RTX 3060 Ti 15.738240000000001 560.35.03 0.0995925925925926
+2026-12-05 11:58:32 credit $14.927022831077409; both boxes $0.234/h
+2026-12-05 11:58:42 build: the programs for 13.4.3 13.5.0, crl
+2026-12-05 11:59:04 bundle: 221M, box.sh and the links
+2026-12-05 11:59:04 olimpo dry run: 62 rows; crl refuses it (no driver), as it must
+2026-12-05 11:59:05 box A (full minor): 59905523 Q RTX 8000 11.943936000000003 615.71.10 0.2547222222222222
+2026-12-05 11:59:05 box B (refused):    20596912 RTX 3060 12.300288000000002 550.144.03 0.08370370370370371
+2026-12-05 11:59:07 credit $14.927022831077409; both boxes $0.338/h
+2026-12-05 11:59:08 A: rented vast 64275911 (offer 59905523)
+2026-12-05 11:59:08 B: rented vast 64275910 (offer 20596912)
+2026-12-05 11:59:34 B: ssh 67.3.191.187:40325; uploading
+2026-12-05 11:59:55 A: ssh ssh7.vast.ai:36542; uploading
+2026-12-05 12:00:13 B: running box.sh
+2026-12-05 12:00:21 B: report 62 rows
+2026-12-05 12:00:21 A: running box.sh
+destroying instance 64275910.
+2026-12-05 12:00:26 destroyed 64275910
+2026-12-05 12:01:50 A: report 98 rows
+destroying instance 64275911.
+2026-12-05 12:01:55 destroyed 64275911
+2026-12-05 12:01:57 verdict A:
+box: Quadro RTX 8000, driver 615.71.10
+CUDA 13.4.3 on 615.71.10: full: every feature of the toolkit
+CUDA 13.5.0 on 615.71.10: minor version compatibility only: driver 615.71.10 is older than 620.70.06, CUDA 13.5's own; ship SASS for the GPU (newer PTX can't be JIT-compiled)
+pass  CUDA 13.4.3 on driver 615.71.10 (full): probe-sass ran
+pass  CUDA 13.4.3 on driver 615.71.10 (full): probe-ptx ran
+pass  CUDA 13.4.3 on driver 615.71.10 (full): bang-gemm ran
+FAIL  CUDA 13.4.3 on driver 615.71.10 (full): bang-glascan wrong: the rules say ran
+pass  CUDA 13.5.0 on driver 615.71.10 (minor): probe-sass ran
+pass  CUDA 13.5.0 on driver 615.71.10 (minor): probe-ptx launch-refused
+pass  CUDA 13.5.0 on driver 615.71.10 (minor): bang-gemm ran
+FAIL  CUDA 13.5.0 on driver 615.71.10 (minor): bang-glascan wrong: the rules say ran
+2026-12-05 12:01:57 verdict B:
+box: NVIDIA GeForce RTX 3060, driver 550.144.03
+CUDA 13.4.3 on 550.144.03: REFUSED: driver 550.144.03 is older than 580.65.06, the oldest that runs CUDA 13.x
+CUDA 13.5.0 on 550.144.03: REFUSED: driver 550.144.03 is older than 580.65.06, the oldest that runs CUDA 13.x
+pass  CUDA 13.4.3 on driver 550.144.03 (refused): probe-sass refused
+pass  CUDA 13.4.3 on driver 550.144.03 (refused): probe-ptx refused
+pass  CUDA 13.4.3 on driver 550.144.03 (refused): bang-gemm refused
+pass  CUDA 13.4.3 on driver 550.144.03 (refused): bang-glascan refused
+pass  CUDA 13.5.0 on driver 550.144.03 (refused): probe-sass refused
+pass  CUDA 13.5.0 on driver 550.144.03 (refused): probe-ptx refused
+pass  CUDA 13.5.0 on driver 550.144.03 (refused): bang-gemm refused
+pass  CUDA 13.5.0 on driver 550.144.03 (refused): bang-glascan refused

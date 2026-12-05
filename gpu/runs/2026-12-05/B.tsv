@@ -1,0 +1,62 @@
+box	nvidia-smi	driver	550.144.03
+box	nvidia-smi	gpu	NVIDIA GeForce RTX 3060
+box	nvidia-smi	memory	12288 MiB
+box	libcuda	found	3
+box	release	list	13.4.3 13.5.0
+13.4.3	probe-sass	variant	sass
+13.4.3	probe-sass	cudart	13040
+13.4.3	probe-sass	driver_api	12040
+13.4.3	probe-sass	step	count	35	cudaErrorInsufficientDriver
+13.4.3	probe-sass	result	refused
+13.4.3	probe-sass	rc	0
+13.4.3	probe-ptx	variant	ptx
+13.4.3	probe-ptx	cudart	13040
+13.4.3	probe-ptx	driver_api	12040
+13.4.3	probe-ptx	step	count	35	cudaErrorInsufficientDriver
+13.4.3	probe-ptx	result	refused
+13.4.3	probe-ptx	rc	0
+13.4.3	bang-gemm	build_rc	139
+13.4.3	bang-gemm	build_says	
+13.4.3	bang-gemm	built	no
+13.4.3	bang-gemm	build_secs	2
+13.4.3	bang-gemm	rc	139
+13.4.3	bang-gemm	secs	0
+13.4.3	bang-gemm	ok	no
+13.4.3	bang-gemm	says	
+13.4.3	bang-glascan	build_rc	139
+13.4.3	bang-glascan	build_says	
+13.4.3	bang-glascan	built	no
+13.4.3	bang-glascan	build_secs	1
+13.4.3	bang-glascan	rc	139
+13.4.3	bang-glascan	secs	0
+13.4.3	bang-glascan	ok	no
+13.4.3	bang-glascan	says	
+13.5.0	probe-sass	variant	sass
+13.5.0	probe-sass	cudart	13050
+13.5.0	probe-sass	driver_api	12040
+13.5.0	probe-sass	step	count	35	cudaErrorInsufficientDriver
+13.5.0	probe-sass	result	refused
+13.5.0	probe-sass	rc	0
+13.5.0	probe-ptx	variant	ptx
+13.5.0	probe-ptx	cudart	13050
+13.5.0	probe-ptx	driver_api	12040
+13.5.0	probe-ptx	step	count	35	cudaErrorInsufficientDriver
+13.5.0	probe-ptx	result	refused
+13.5.0	probe-ptx	rc	0
+13.5.0	bang-gemm	build_rc	139
+13.5.0	bang-gemm	build_says	
+13.5.0	bang-gemm	built	no
+13.5.0	bang-gemm	build_secs	2
+13.5.0	bang-gemm	rc	139
+13.5.0	bang-gemm	secs	0
+13.5.0	bang-gemm	ok	no
+13.5.0	bang-gemm	says	
+13.5.0	bang-glascan	build_rc	139
+13.5.0	bang-glascan	build_says	
+13.5.0	bang-glascan	built	no
+13.5.0	bang-glascan	build_secs	1
+13.5.0	bang-glascan	rc	139
+13.5.0	bang-glascan	secs	0
+13.5.0	bang-glascan	ok	no
+13.5.0	bang-glascan	says	
+box	done	at	2026-12-05T18:00:20Z

@@ -6,19 +6,26 @@
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/c555305170f8bdcc9d420912c04cdf3d6d61d08c";
   # bend-frp brings the pinned Bend (2.0.39, with BendTT for --verdict)
   inputs.bend-frp.url = "github:hhefesto/bend-frp";
+  # ana (a transformer in Bend): its GPU tests run in the GPU stage, emitted
+  # to C by ana's own Bend
+  inputs.ana.url = "github:hhefesto/ana";
 
   outputs =
     {
       self,
       nixpkgs,
       bend-frp,
+      ana,
     }:
     let
       system = "x86_64-linux";
       # CUDA is unfree: allowed here, for these packages only
       pkgs = import nixpkgs {
         inherit system;
-        config.allowUnfreePredicate = p: builtins.elem (nixpkgs.lib.getName p) [ "cuda-lab-toolkit" ];
+        config.allowUnfreePredicate = p: builtins.elem (nixpkgs.lib.getName p) [
+          "cuda-lab-toolkit"
+          "cuda-lab-nvrtc"
+        ];
       };
       lib = nixpkgs.lib;
       bend = bend-frp.packages.${system}.bend;
@@ -109,6 +116,35 @@
             $out/bin/crl compat 13.5.37 620.70.06 | grep -q full
           '';
 
+      # crl-gpu: the GPU stage's pick and verdict (spec/Gpu.bend), for gpu/rent.sh
+      crlGpu =
+        pkgs.runCommandCC "crl-gpu"
+          {
+            nativeBuildInputs = [
+              bend
+              pkgs.clang
+            ];
+          }
+          ''
+            export HOME=$TMPDIR BEND_NO_TELEMETRY=1
+            cp -r ${
+              fs.toSource {
+                root = ./.;
+                fileset = fs.unions [
+                  ./spec/crl-gpu.bend
+                  ./spec/Gpu.bend
+                  ./spec/Release.bend
+                ];
+              }
+            } w && chmod -R u+w w && cd w
+            mkdir -p $out/bin
+            bend spec/crl-gpu.bend -o $out/bin/crl-gpu
+            printf 'box\tnvidia-smi\tdriver\t\n' > empty.tsv
+            if $out/bin/crl-gpu verdict empty.tsv; then echo 'a report without a driver passed'; exit 1; fi
+            printf '1\tx\t9\t580.95.05\t0.1\n2\tx\t9\t615.71.10\t0.2\n' > offers.tsv
+            $out/bin/crl-gpu pick offers.tsv '13.4.3 13.5.0' 'full minor' | grep -q '^2'
+          '';
+
       tools = pkgs.runCommand "crl-tools" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
         mkdir -p $out/bin
         cp ${./tools/manifest.sh} $out/bin/manifest.sh
@@ -128,6 +164,30 @@
           // lib.optionalAttrs (mirror != null) { inherit mirror; }
         );
       toolkits = lib.genAttrs topology.releases (r: toolkitOf r null);
+
+      # The GPU stage (gpu/rent.sh): per toolkit, the probe and ana's GPU
+      # tests, with that release's NVRTC
+      anaBend = ana.packages.${system}.bend;
+      bangC = pkgs.runCommand "ana-bang-c" { } ''
+        cp -r ${ana}/bend src
+        chmod -R u+w src
+        cd src
+        export HOME=$TMPDIR
+        mkdir -p $out
+        ${anaBend}/bin/bend tests/bang-gemm.bend -o $out/t-gemm.c
+        ${anaBend}/bin/bend tests/bang-glascan.bend -o $out/t-glascan.c
+        grep -q BEND_CUDA $out/t-gemm.c
+        echo ${ana.rev or "dirty"} > $out/ana-rev
+      '';
+      nvrtcs = lib.genAttrs topology.releases (r: pkgs.callPackage ./nix/nvrtc.nix { release = r; });
+      gpus = lib.genAttrs topology.releases (
+        r:
+        pkgs.callPackage ./nix/gpu.nix {
+          toolkit = toolkits.${r};
+          nvrtc = nvrtcs.${r};
+          inherit bangC;
+        }
+      );
 
       lab = pkgs.testers.runNixOSTest (
         import ./nix/lab.nix {
@@ -214,7 +274,12 @@
         lab = lab.driverInteractive;
       }
       // lib.mapAttrs' (r: tk: lib.nameValuePair "toolkit-${attr r}" tk) toolkits
-      // lib.mapAttrs' (r: tk: lib.nameValuePair "sample-${attr r}" (sampleOf tk)) toolkits;
+      // lib.mapAttrs' (r: tk: lib.nameValuePair "sample-${attr r}" (sampleOf tk)) toolkits
+      // lib.mapAttrs' (r: g: lib.nameValuePair "gpu-${attr r}" g) gpus
+      // {
+        bang-c = bangC;
+        crl-gpu = crlGpu;
+      };
 
       checks.${system} = {
         # the VMs and every drill (slow without /dev/kvm)

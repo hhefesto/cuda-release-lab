@@ -1,0 +1,11 @@
+box: NVIDIA GeForce RTX 3060, driver 550.144.03
+CUDA 13.4.3 on 550.144.03: REFUSED: driver 550.144.03 is older than 580.65.06, the oldest that runs CUDA 13.x
+CUDA 13.5.0 on 550.144.03: REFUSED: driver 550.144.03 is older than 580.65.06, the oldest that runs CUDA 13.x
+pass  CUDA 13.4.3 on driver 550.144.03 (refused): probe-sass refused
+pass  CUDA 13.4.3 on driver 550.144.03 (refused): probe-ptx refused
+pass  CUDA 13.4.3 on driver 550.144.03 (refused): bang-gemm refused
+pass  CUDA 13.4.3 on driver 550.144.03 (refused): bang-glascan refused
+pass  CUDA 13.5.0 on driver 550.144.03 (refused): probe-sass refused
+pass  CUDA 13.5.0 on driver 550.144.03 (refused): probe-ptx refused
+pass  CUDA 13.5.0 on driver 550.144.03 (refused): bang-gemm refused
+pass  CUDA 13.5.0 on driver 550.144.03 (refused): bang-glascan refused
