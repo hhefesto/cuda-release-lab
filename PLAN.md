@@ -67,6 +67,7 @@ code, and every claim tagged measured / tested / proved / open with its source.
 | L3 | Bend spec and laws (`spec/Release.bend`, 44 laws, --verdict), the gates in `crl cycle` | done |
 | L4 | drills, their outputs recorded (`nix build .#checks.x86_64-linux.lab`, result/drills/) | five of six; the missing-library drill open |
 | L5 | deck (`deck/`, cuda-release-lab.hhefesto.dev) | done |
+| L6 | monitoring, alerting, backups, the gates (below) | done |
 
 Changed from the plan: `watch` is not its own VM (`crl cycle` on `ci` does
 the watching); the builders evaluate `nix/build.nix` themselves with the
@@ -86,3 +87,23 @@ Bend for the logic, Nix (and zsh) only as thin shims. Nothing rented, no remote
 server. No PR or delete without the owner's OK. The owner, 12-05: "you can
 create a new github repo, commit, push and deploy" (github.com/hhefesto/
 cuda-release-lab; the deck on xty, through enc).
+
+## L6: running it like production (2026-12-05)
+
+The owner, 12-05: "There are a lot of more lessons in ~/src/directo and the
+new CI/CD tools (like prometheus and visualization, restic backups, et al).
+Apply those into this project. You can commit, push and deploy".
+
+| from directo | in the lab |
+|---|---|
+| enc's xty-observability.nix: Prometheus, node/blackbox exporters, burn-rate SLO alerts | `monitor` VM: every VM scraped, probes of the cache, the channel, redist and forge; 12 alerts (`nix/ops.nix`), docs/SLO.md |
+| xty-dashboards.nix: Grafana, a dummy Alertmanager, a Watchdog | Grafana with the provisioned `cuda-release-lab` dashboard; Alertmanager with the null receiver; Watchdog |
+| directo-backup: restic, a restore drill, a mirror, freshness metrics | `backup` VM: `crl backup` (pull, snapshot, drill, mirror copy, textfile metrics), `crl restore` (never over live) |
+| the spec's Copies rule and backup laws, with proofs | spec/Ops.bend, OPS_LAWS.bend, OPS_PROOF.bend (directo's proofs carried over) |
+| facts.nix: facts read off what the tools act on; Check.bend, BadNamed.bend | nix/facts.nix reads the VMs as built; ops, ops-must-fail, ops-bad-named |
+| every gate has a must-fail test (FALSE.bend) | spec-must-fail, release-must-fail |
+| docs/RUNBOOK.md | docs/RUNBOOK.md, one section per alert, checked by the Runbook rule |
+| CI (GitHub Actions) | not taken: no remote server; `nix run .#gates` on olimpo |
+
+Drills added: d7 (restore over live refused), d8 (forge lost, restored: RTO),
+d9 (cache down: alert fires, resolves).

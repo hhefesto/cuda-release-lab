@@ -11,6 +11,11 @@
 #   build1/2 nix builds over ssh from ci; harmonia serves them, unsigned
 #   cache    harmonia, signing with the lab's key; the channel, over nginx
 #   client   `crl client`: the channel's toolkit, signed paths only
+#   monitor  Prometheus, Alertmanager, Grafana; the backups' mirror (nix/ops.nix)
+#   backup   restic: `crl backup`, `crl restore` (nix/ops.nix)
+#
+# Every VM runs node_exporter; monitor scrapes them all and probes what the
+# lab's users see.
 #
 # The builds in build1/2 are real: the toolkit's derivation and its build
 # tools are registered in each builder's store, its tarballs are not, so
@@ -123,6 +128,16 @@ let
     ) releases
   );
 
+  ops = import ./ops.nix {
+    inherit
+      pkgs
+      lib
+      topology
+      crl
+      keys
+      ;
+  };
+
   # redist-publish VERSION [PKG]: VERSION on the site; PKG's tarball, if
   # named, with a byte changed (the wrong-hash drill)
   publish = pkgs.writeShellApplication {
@@ -168,11 +183,18 @@ let
           ;;
       esac
       head -1 $d/history > $d/current
+      # for Prometheus (node_exporter's textfile collector)
+      read -r v _ n < $d/current || true
+      if [ -n "''${v:-}" ]; then
+        printf 'lab_channel_info{release="%s",nvcc="%s"} 1\nlab_channel_history_length %s\n' "$v" "$n" "$(wc -l < $d/history)" > ${ops.textDir}/channel.prom.new
+        mv ${ops.textDir}/channel.prom.new ${ops.textDir}/channel.prom
+      fi
       echo "channel: $(cat $d/current)"
     '';
   };
 
   common = {
+    imports = [ ops.exporter ];
     networking.firewall.enable = false;
     nix.settings = {
       substituters = lib.mkForce [ ];
@@ -251,7 +273,10 @@ in
     forge =
       { pkgs, ... }:
       {
-        imports = [ common ];
+        imports = [
+          common
+          ops.pulled
+        ];
         virtualisation.memorySize = t.vms.forge.ram;
         environment.systemPackages = [ pkgs.git ];
         services.gitDaemon = {
@@ -347,6 +372,33 @@ in
         ];
         environment.etc."lab/client.conf".source = clientConf;
       };
+
+    monitor =
+      { ... }:
+      {
+        imports = [
+          common
+          ops.monitor
+        ];
+        virtualisation = {
+          memorySize = t.vms.monitor.ram;
+          cores = 2;
+          diskSize = 2048;
+        };
+      };
+
+    backup =
+      { ... }:
+      {
+        imports = [
+          common
+          ops.backup
+        ];
+        virtualisation = {
+          memorySize = t.vms.backup.ram;
+          diskSize = 2048;
+        };
+      };
   };
 
   testScript = ''
@@ -373,15 +425,19 @@ in
 
     t_boot = time.time()
     start_all()
-    for m in [redist, forge, ci, build1, build2, cache, client]:
+    vms = [redist, forge, ci, build1, build2, cache, client, monitor, backup]
+    for m in vms:
         m.wait_for_unit("multi-user.target")
+        m.wait_for_unit("prometheus-node-exporter.service")
     cache.wait_for_unit("harmonia.socket")
     build1.wait_for_unit("harmonia.socket")
     build2.wait_for_unit("harmonia.socket")
     redist.wait_for_unit("nginx.service")
     cache.wait_for_unit("nginx.service")
     forge.wait_for_unit("git-daemon.service")
-    lab_log.append(f"boot: 7 VMs in {time.time() - t_boot:.0f} s")
+    for u in ["prometheus.service", "alertmanager.service", "prometheus-blackbox-exporter.service", "grafana.service"]:
+        monitor.wait_for_unit(u)
+    lab_log.append(f"boot: {len(vms)} VMs in {time.time() - t_boot:.0f} s")
     ci.succeed("git clone -q git://forge/lab.git /var/lib/lab/forge 2>&1")
     ci.succeed("git -C /var/lib/lab/forge config user.name lab-ci && git -C /var/lib/lab/forge config user.email ci@lab && mkdir -p /var/lib/lab/forge/pins")
 
@@ -404,6 +460,49 @@ in
     record("04-client-${lib.last releases}", client, "crl client /etc/lab/client.conf", True)
     record("05-nothing-new", ci, "crl cycle /etc/lab/ci.conf", True)
 
+    # the backup: forge's git and the channel, pulled by `backup` into restic,
+    # restored and compared file by file, copied to the mirror on monitor
+    text = record("b1-backup", backup, "crl backup /etc/lab/backup.conf", True)
+    assert "restore forge: every file the same as live" in text
+    assert "restore cache: every file the same as live" in text
+    monitor.wait_until_succeeds("lab-query lab_backup_drill_ok | grep -q ' 1$'", timeout=600)
+    record("b2-backup-metrics", monitor, "lab-query lab_backup_last_success_timestamp_seconds; lab-query lab_backup_drill_ok; lab-query lab_channel_info", True)
+
+    # drill: a restore never overwrites live (the channel is still there)
+    text = record("d7-restore-refuses-live", backup, "crl restore /etc/lab/backup.conf cache", False)
+    assert "never overwrites live" in text
+
+    # drill: forge's disk is lost. The pins' history comes back from the backup
+    log_cmd = "git -c safe.directory='*' -C /srv/git/lab.git log --format='%H %s' master"
+    before = forge.succeed(log_cmd)
+    record("08-forge-before", ci, "rm -rf /var/lib/lab/check && git clone -q git://forge/lab.git /var/lib/lab/check", True)
+    forge.succeed("rm -rf /srv/git/lab.git")
+    record("d8-forge-lost", ci, "rm -rf /var/lib/lab/check && git clone -q git://forge/lab.git /var/lib/lab/check", False)
+    t_rto = time.time()
+    text = record("r1-restore-forge", backup, "crl restore /etc/lab/backup.conf forge", True)
+    assert "restore forge: every file the same as live" in text
+    assert forge.succeed(log_cmd) == before, "forge's history differs after the restore"
+    record("r2-forge-back", ci, "rm -rf /var/lib/lab/check && git clone -q git://forge/lab.git /var/lib/lab/check && git -C /var/lib/lab/check log --format='%h %s' && crl cycle /etc/lab/ci.conf", True)
+    lab_log.append(f"rto: forge restored and serving again in {time.time() - t_rto:.0f} s")
+
+    # drill: the cache stops answering. Prometheus's probe fails, the alert
+    # fires in Alertmanager; the cache comes back, the alert resolves
+    record("m1-alerts-quiet", monitor, "lab-alerts", True)
+    t_down = time.time()
+    cache.succeed("systemctl stop harmonia.socket harmonia.service")
+    monitor.wait_until_succeeds("lab-alerts | grep -q '^LabCacheDown  active'", timeout=900)
+    t_fired = time.time() - t_down
+    record("d9-cache-down", monitor, "lab-alerts; lab-query 'probe_success'", True)
+    cache.succeed("systemctl start harmonia.socket")
+    t_up = time.time()
+    monitor.wait_until_fails("lab-alerts | grep -q '^LabCacheDown'", timeout=900)
+    t_resolved = time.time() - t_up
+    record("r3-cache-back", monitor, "lab-alerts; lab-query 'probe_success'", True)
+    lab_log.append(f"alert: LabCacheDown fired {t_fired:.0f} s after the cache stopped (for ${t.slo.probeFor}), resolved {t_resolved:.0f} s after it came back")
+
+    # Grafana: the provisioned dashboard, and its datasource answering
+    record("m2-grafana", monitor, "curl -sf localhost:3000/api/health | jq -c .; curl -sf 'localhost:3000/api/search?type=dash-db' | jq -r '.[] | \"\\(.uid)  \\(.title)\"'; curl -sf localhost:3000/api/dashboards/uid/lab | jq -r '.dashboard.panels[] | \"panel  \\(.title)  \\(.targets[0].expr)\"'", True)
+
     # drill: a client whose driver is too old for CUDA 13 (R575)
     text = record("d3-old-driver", client, "crl client /etc/lab/client.conf 575.57.08", False)
     assert "REFUSED" in text
@@ -421,6 +520,8 @@ in
     assert channel() == "${lib.head releases}"
     record("06-client-after-rollback", client, "crl client /etc/lab/client.conf", True)
     record("07-forge-log", forge, "git -c safe.directory='*' -C /srv/git/lab.git log --format='%h %ad %s' --date=short master", True)
+    monitor.wait_until_succeeds("lab-query lab_channel_info | grep -q 'release=${lib.head releases}'", timeout=600)
+    record("m3-metrics", monitor, "lab-query 'count(up{job=\"node\"} == 1)'; lab-query lab_channel_info; lab-query 'lab:probe_success:ratio_rate5m'; lab-query '(time() - lab_backup_last_success_timestamp_seconds) / 60'; lab-alerts", True)
 
     with open(f"{out}/summary.txt", "w") as f:
         f.write("\n".join(lab_log) + "\n")

@@ -27,8 +27,66 @@
           ./spec
           ./LAWS.bend
           ./PROOF.bend
+          ./OPS_LAWS.bend
+          ./OPS_PROOF.bend
         ];
       };
+
+      # what crl is compiled from, and only that: a law, a doc or the deck
+      # changing doesn't make the VMs another derivation
+      crlSrc = fs.toSource {
+        root = ./.;
+        fileset = fs.unions [
+          ./spec/crl.bend
+          ./spec/Release.bend
+          ./spec/Ops.bend
+        ];
+      };
+
+      # spec/Facts.bend: the lab as built (nix/facts.nix), and a bend run on it
+      facts =
+        args:
+        pkgs.writeText "Facts.bend" (
+          import ./nix/facts.nix { inherit lib; } (
+            {
+              inherit topology;
+              nodes = lab.nodes;
+              runbook = builtins.readFile ./docs/RUNBOOK.md;
+            }
+            // args
+          )
+        );
+      # the mistakes the must-fail checks make: forge unscraped and a target
+      # that is no VM, the channel out of the backup, the mirror on forge, an
+      # alert with no runbook section
+      badFacts = facts {
+        break =
+          f:
+          f
+          // {
+            scraped = lib.remove "forge" f.scraped ++ [ "gpu" ];
+            sources = lib.remove "cache" f.sources;
+            copies = map (c: if c.role == "mirror" then c // { host = "forge"; } else c) f.copies;
+            alerts = f.alerts ++ [ "LabGpuHot" ];
+          };
+      };
+      # bend FILE --verdict in the spec, with FACTS as spec/Facts.bend; MUST:
+      # "pass" (ALL PROOFS CHECK) or "fail" (anything else)
+      onFacts =
+        name: factsFile: file: must:
+        pkgs.runCommand "crl-${name}" { nativeBuildInputs = [ bend ]; } ''
+          export HOME=$TMPDIR BEND_NO_TELEMETRY=1
+          cp -r ${spec} w && chmod -R u+w w && cd w
+          ${lib.optionalString (factsFile != null) "cp ${factsFile} spec/Facts.bend"}
+          bend ${file} --verdict > $out 2>&1 || true
+          cat $out
+          ${
+            if must == "pass" then
+              "grep -q 'ALL PROOFS CHECK' $out"
+            else
+              "grep -q 'SOME PROOFS FAIL' $out && ! grep -q 'ALL PROOFS CHECK' $out || { echo '${file} must be refused by a failing proof, and was not'; exit 1; }"
+          }
+        '';
 
       # crl: spec/crl.bend compiled (bend -o, through clang)
       crl = pkgs.runCommandCC "crl"
@@ -40,7 +98,7 @@
         }
         ''
           export HOME=$TMPDIR BEND_NO_TELEMETRY=1
-          cp -r ${spec} w && chmod -R u+w w && cd w
+          cp -r ${crlSrc} w && chmod -R u+w w && cd w
           mkdir -p $out/bin
           bend spec/crl.bend -o $out/bin/crl
           $out/bin/crl compat 13.5.37 620.70.06 | grep -q full
@@ -78,6 +136,20 @@
         }
       );
       sampleOf = tk: pkgs.callPackage ./nix/sample.nix { toolkit = tk; };
+      # every check but the VMs, for `nix run .#gates`
+      gateNames = [
+        "proofs"
+        "release-must-fail"
+        "ops-proofs"
+        "spec-must-fail"
+        "ops"
+        "ops-must-fail"
+        "ops-bad-named"
+        "pins"
+        "lawcode"
+        "deck"
+        "www"
+      ];
       attr = r: builtins.replaceStrings [ "." ] [ "_" ] r;
 
       # the deck: a bend-frp page (deck/), built like directo-devops-site
@@ -141,6 +213,17 @@
           bend PROOF.bend --verdict 2>&1 | tee $out
           grep -q 'ALL PROOFS CHECK' $out
         '';
+        # running the lab: its rules, backups and drill (OPS_LAWS.bend)
+        ops-proofs = onFacts "ops-proofs" null "OPS_PROOF.bend" "pass";
+        # the lab as built passes every rule (spec/OpsCheck.bend) ...
+        ops = onFacts "ops" (facts { }) "spec/OpsCheck.bend" "pass";
+        # ... and the same rules refuse bad facts ...
+        ops-must-fail = onFacts "ops-must-fail" badFacts "spec/OpsCheck.bend" "fail";
+        # ... naming exactly what is wrong (spec/OpsBad.bend)
+        ops-bad-named = onFacts "ops-bad-named" badFacts "spec/OpsBad.bend" "pass";
+        # a false law is refused: the proof checks can fail
+        spec-must-fail = onFacts "spec-must-fail" null "spec/OPS_FALSE.bend" "fail";
+        release-must-fail = onFacts "release-must-fail" null "spec/FALSE.bend" "fail";
         # the deck's own laws (navigation; every claim sourced; every
         # animation drawable), and every module checks
         deck = inDeck "proofs" ''
@@ -153,6 +236,8 @@
           mkdir -p r/spec
           cp ${./LAWS.bend} r/LAWS.bend
           cp ${./spec/Release.bend} r/spec/Release.bend
+          cp ${./OPS_LAWS.bend} r/OPS_LAWS.bend
+          cp ${./spec/Ops.bend} r/spec/Ops.bend
           mkdir d && cp ${./deck/lawcode.sh} d/lawcode.sh && cp ${./deck/lawcode.awk} d/lawcode.awk
           bash d/lawcode.sh r > LawCode.bend
           diff -u ${./deck/LawCode.bend} LawCode.bend \
@@ -169,6 +254,31 @@
           done
           touch $out
         '';
+      };
+
+      # nix run .#gates [--lab]: every gate and its must-fail test, here on
+      # olimpo (the lab's rule: no remote server, so no CI service); --lab
+      # adds the VMs (slow under TCG)
+      apps.${system}.gates = {
+        type = "app";
+        program = lib.getExe (
+          pkgs.writeShellApplication {
+            name = "gates";
+            text = ''
+              gates="${toString gateNames}"
+              [ "''${1:-}" = --lab ] && gates="$gates lab"
+              fail=0
+              for g in $gates; do
+                if nix build --no-link -L ".#checks.${system}.$g" > "''${TMPDIR:-/tmp}/gate-$g.log" 2>&1; then
+                  echo "pass  $g"
+                else
+                  echo "FAIL  $g  (''${TMPDIR:-/tmp}/gate-$g.log)"; fail=1
+                fi
+              done
+              exit $fail
+            '';
+          }
+        );
       };
 
       formatter.${system} = pkgs.nixfmt;

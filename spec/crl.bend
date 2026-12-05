@@ -1,5 +1,6 @@
 import Base
 import ./Release.bend as R
+import ./Ops.bend as O
 
 # crl: the lab's one command. The VMs' shell shims call it and do what it
 # says; every decision is in Release.bend.
@@ -422,6 +423,145 @@ def cmd.client(conf: String, +driver: String) -> IO(Unit):
     h : Ran <- run("curl", ["-sSf", "http://" ++ R.conf.get("cache", ls) ++ "/channel/current"], 60000)
     client.go(ls, Bool.pick(String, String.is_empty(driver), R.conf.get("driver", ls), driver), String.trim(ran.out(h)))
 
+# Backups (on `backup`) -------------------------------------------------------------
+#
+#   crl backup CONF        every source pulled, one restic snapshot of them
+#                          all, the restore drill (the snapshot restored and
+#                          every file compared with live), the copy to the
+#                          mirror, and the metrics Prometheus reads
+#   crl restore CONF HOST  HOST's source back from the newest snapshot, only
+#                          where it is gone (a restore never overwrites live)
+#
+# CONF: repo, password, stage, drill, sources (HOST:DIR[:OWNER] ...), mirror
+# (a restic repository), metrics (node_exporter's textfile)
+
+def restic.on(+repo: String, +pw: String, args: List<&2, String>, ms: U32) -> IO(Ran):
+  run("restic", List.append(&2, String, ["-r", repo, "--password-file", pw, "--no-cache"], args), ms)
+
+# a repository, made if it is not one yet
+def restic.init.if(+repo: String, +pw: String, there: Bool) -> IO(Ran):
+  match there:
+    case True{}:
+      IO.pure(Ran, Ran{0, "", ""})
+    case False{}:
+      restic.on(repo, pw, ["init"], 600000)
+
+def restic.ready(+repo: String, +pw: String) -> IO(Ran):
+  do IO<Ran>:
+    c : Ran <- restic.on(repo, pw, ["cat", "config"], 600000)
+    restic.init.if(repo, pw, ran.ok(c))
+
+# each source, copied whole into stage/HOST
+def pull.all(+stage: String, ss: List<&2, String>) -> IO(List<&2, R.Gate>):
+  match ss:
+    case Nil{}:
+      IO.pure(List<&2, R.Gate>, Nil{})
+    case Con{+s, t}:
+      +h = O.src.host(s)
+      do IO<List<&2, R.Gate>>:
+        x : Ran <- run("rm", ["-rf", stage ++ "/" ++ h], 600000)
+        m : Ran <- run("mkdir", ["-p", stage ++ "/" ++ h], 60000)
+        r : Ran <- run("scp", ["-rpq", "root@" ++ h ++ ":" ++ O.src.dir(s), stage ++ "/" ++ h ++ "/"], 1800000)
+        +g : R.Gate = ran.gate("pull " ++ h ++ ":" ++ O.src.dir(s), r)
+        rest : List<&2, R.Gate> <- pull.all(stage, t)
+        return g <> rest
+
+# each source restored from the snapshot, file by file against live
+def drill.all(+got: String, ss: List<&2, String>) -> IO(List<&2, R.Gate>):
+  match ss:
+    case Nil{}:
+      IO.pure(List<&2, R.Gate>, Nil{})
+    case Con{+s, t}:
+      +h = O.src.host(s)
+      do IO<List<&2, R.Gate>>:
+        l : Ran <- ssh(h, ["lab-fingerprint", O.src.dir(s)], 600000)
+        r : Ran <- run("lab-fingerprint", [got ++ "/" ++ h ++ "/" ++ O.base.name(O.src.dir(s))], 600000)
+        +g : R.Gate = O.drill(h, R.nonempty(String.lines(ran.out(l))), R.nonempty(String.lines(ran.out(r))))
+        rest : List<&2, R.Gate> <- drill.all(got, t)
+        return g <> rest
+
+def backup.mirror(+ls: List<&2, String>) -> IO(List<&2, R.Gate>):
+  +repo = R.conf.get("repo", ls)
+  +pw = R.conf.get("password", ls)
+  +mirror = R.conf.get("mirror", ls)
+  do IO<List<&2, R.Gate>>:
+    i : Ran <- restic.ready(mirror, pw)
+    c : Ran <- restic.on(mirror, pw, ["copy", "--from-repo", repo, "--from-password-file", pw], 3600000)
+    return [ran.gate("mirror " ++ mirror ++ " ready", i), ran.gate("copy to the mirror " ++ mirror, c)]
+
+def cmd.backup(conf: String) -> IO(Unit):
+  do IO<Unit>:
+    c : String <- file.text(conf)
+    +ls : List<&2, String> = String.lines(c)
+    +repo : String = R.conf.get("repo", ls)
+    +pw : String = R.conf.get("password", ls)
+    +stage : String = R.conf.get("stage", ls)
+    +dr : String = R.conf.get("drill", ls)
+    +ss : List<&2, String> = R.words(R.conf.get("sources", ls))
+    +out : String = R.conf.get("metrics", ls)
+    say("backing up " ++ String.join(ss, " ") ++ " into " ++ repo)
+    gp : List<&2, R.Gate> <- pull.all(stage, ss)
+    i : Ran <- restic.ready(repo, pw)
+    b0 : Ran <- restic.on(repo, pw, ["backup", "--host", "lab", "--tag", "lab", stage], 3600000)
+    +b : Ran = b0
+    say(R.line.with("snapshot", String.lines(ran.out(b))))
+    +gb : List<&2, R.Gate> = List.append(&2, R.Gate, gp, [ran.gate("repository " ++ repo, i), ran.gate("restic backup", b)])
+    x : Ran <- run("rm", ["-rf", dr], 600000)
+    rr : Ran <- restic.on(repo, pw, ["restore", "latest", "--target", dr], 3600000)
+    gd : List<&2, R.Gate> <- drill.all(dr ++ stage, ss)
+    +gr : List<&2, R.Gate> = ran.gate("restic restore latest into " ++ dr, rr) <> gd
+    gm0 : List<&2, R.Gate> <- backup.mirror(ls)
+    +gm : List<&2, R.Gate> = gm0
+    +gs : List<&2, R.Gate> = List.append(&2, R.Gate, gb, List.append(&2, R.Gate, gr, gm))
+    print.all(gates.lines(gs))
+    old0 : String <- file.text(out)
+    +old : String = old0
+    t : Ran <- run("date", ["+%s"], 60000)
+    +now : String = String.trim(ran.out(t))
+    file.put(out ++ ".new", O.metrics(now, all.ok(List.append(&2, R.Gate, gb, gr)), all.ok(gm), all.ok(gr),
+      O.last.of("primary", String.lines(old)), O.last.of("mirror", String.lines(old))))
+    v : Ran <- run("mv", [out ++ ".new", out], 60000)
+    say("metrics in " ++ out)
+    exit.if(Bool.not(all.ok(gs)))
+
+# the restore: refused while HOST still has the source (it never overwrites
+# live); else the newest snapshot's copy goes back, owned as it was, and is
+# compared file by file with what the snapshot holds
+def restore.go(+ls: List<&2, String>, +s: String, gone: Bool) -> IO(Unit):
+  match gone:
+    case False{}:
+      do IO<Unit>:
+        IO.print(R.gate.show(R.Bad{"restore " ++ s, "it is still there: a restore never overwrites live (move it away first)"}))
+        IO.exit(1)
+    case True{}:
+      +repo = R.conf.get("repo", ls)
+      +pw = R.conf.get("password", ls)
+      +h = O.src.host(s)
+      +d = O.src.dir(s)
+      +got : String = "/var/lib/lab-backup/restore"
+      +from = got ++ R.conf.get("stage", ls) ++ "/" ++ h ++ "/" ++ O.base.name(d)
+      do IO<Unit>:
+        x : Ran <- run("rm", ["-rf", got], 600000)
+        r : Ran <- restic.on(repo, pw, ["restore", "latest", "--target", got, "--include", R.conf.get("stage", ls) ++ "/" ++ h], 3600000)
+        m : Ran <- ssh(h, ["mkdir", "-p", O.dir.name(d)], 60000)
+        c : Ran <- run("scp", ["-rpq", from, "root@" ++ h ++ ":" ++ O.dir.name(d) ++ "/"], 1800000)
+        o : Ran <- ssh(h, ["chown", "-R", Bool.pick(String, String.is_empty(O.src.owner(s)), "root", O.src.owner(s)), d], 60000)
+        l : Ran <- ssh(h, ["lab-fingerprint", d], 600000)
+        f : Ran <- run("lab-fingerprint", [from], 600000)
+        +gs : List<&2, R.Gate> = [ran.gate("restic restore latest (" ++ h ++ ")", r), ran.gate("copy back to " ++ h ++ ":" ++ d, c),
+          ran.gate("owner", o), O.drill(h, R.nonempty(String.lines(ran.out(f))), R.nonempty(String.lines(ran.out(l))))]
+        print.all(gates.lines(gs))
+        exit.if(Bool.not(all.ok(gs)))
+
+def cmd.restore(conf: String, +host: String) -> IO(Unit):
+  do IO<Unit>:
+    c : String <- file.text(conf)
+    +ls : List<&2, String> = String.lines(c)
+    +s : String = O.src.of(host, R.words(R.conf.get("sources", ls)))
+    say("restoring " ++ s ++ " from the newest snapshot")
+    e : Ran <- ssh(host, ["test", "!", "-e", O.src.dir(s)], 60000)
+    restore.go(ls, s, Bool.and(ran.ok(e), Bool.not(String.is_empty(s))))
+
 def usage() -> IO(Unit):
   do IO<Unit>:
     IO.print("usage: crl changes OLD NEW | pins NEW | verify MANIFEST SUMS | compat TOOLKIT DRIVER | repro NAME H1 H2 | promote GATES CUR NEW | rollback HISTORY")
@@ -451,6 +591,10 @@ def args.main(argv: List<String>) -> IO(Unit):
       cmd.back(a)
     case _ <> "client" <> a <> Nil{}:
       cmd.client(a, "")
+    case _ <> "backup" <> a <> Nil{}:
+      cmd.backup(a)
+    case _ <> "restore" <> a <> b <> Nil{}:
+      cmd.restore(a, b)
     case _ <> "client" <> a <> b <> Nil{}:
       cmd.client(a, b)
     case _:

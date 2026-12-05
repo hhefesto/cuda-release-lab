@@ -26,7 +26,11 @@
   # version compatibility only.
   clientDriver = "580.95.05";
 
-  # the machines; `ram` in MiB
+  # the machines; `ram` in MiB. `state`: what on it is not rebuilt from the
+  # repository (it must be backed up); `backup`: the copy of that state it
+  # holds, and its role (nix/facts.nix reads these; spec/Ops.bend's rules
+  # check them: no copy on a machine whose state it keeps, no two copies on
+  # one machine, a primary and a mirror)
   vms = {
     redist = {
       role = "NVIDIA's redist site, as a local mirror: manifests and tarballs";
@@ -35,6 +39,7 @@
     forge = {
       role = "a git server: the lab's upstream, where the watcher's pins land";
       ram = 512;
+      state = [ "/srv/git/lab.git:git" ]; # DIR:OWNER (git-daemon runs as git)
     };
     ci = {
       role = "watches redist, writes the pins, runs the gates, asks crl to promote";
@@ -51,10 +56,30 @@
     cache = {
       role = "the signed binary cache (harmonia) and the channel";
       ram = 1024;
+      state = [ "/var/www/channel" ];
     };
     client = {
       role = "a consumer: signed paths only; compiles a kernel with nvcc";
       ram = 1536;
     };
+    monitor = {
+      role = "Prometheus, Alertmanager and Grafana; the backups' mirror";
+      ram = 1536;
+      backup = "mirror";
+    };
+    backup = {
+      role = "restic: the nightly backup of forge and the channel, its restore drill, the copy to monitor";
+      ram = 768;
+      backup = "primary";
+    };
+  };
+
+  # the alerts' thresholds (nix/monitor.nix writes the rules from them;
+  # docs/SLO.md explains them)
+  slo = {
+    # a backup older than this is stale (a nightly backup, and an hour's slack)
+    backupMaxAgeHours = 25;
+    # how long a probe may fail before its alert fires (short: the drill waits for it)
+    probeFor = "30s";
   };
 }
