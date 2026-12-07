@@ -1,6 +1,6 @@
 import Base
-import ./Doc.bend as D
-import ./Nav.bend as N
+import ./bend-deck/Doc.bend as D
+import ./bend-deck/Nav.bend as N
 import ./LawCode.bend as LC
 import ./Drills.bend as Dr
 

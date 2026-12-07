@@ -9,6 +9,13 @@
   # ana (a transformer in Bend): its GPU tests run in the GPU stage, emitted
   # to C by ana's own Bend
   inputs.ana.url = "github:hhefesto/ana";
+  # bend-deck: what a deck is and how it is drawn (Doc.bend), the page
+  # (Page.bend), and how a reader moves (Nav.bend), with its laws proved;
+  # on this flake's bend-frp
+  inputs.bend-deck = {
+    url = "github:hhefesto/bend-deck";
+    inputs.bend-frp.follows = "bend-frp";
+  };
 
   outputs =
     {
@@ -16,6 +23,7 @@
       nixpkgs,
       bend-frp,
       ana,
+      bend-deck,
     }:
     let
       system = "x86_64-linux";
@@ -225,8 +233,6 @@
       deckSrc = fs.toSource {
         root = ./deck;
         fileset = fs.unions [
-          ./deck/Nav.bend
-          ./deck/Doc.bend
           ./deck/Deck.bend
           ./deck/Drills.bend
           ./deck/LawCode.bend
@@ -234,7 +240,6 @@
           ./deck/Claims.bend
           ./deck/LAWS.bend
           ./deck/PROOF.bend
-          ./deck/proof
           ./deck/web/App.bend
           ./deck/web/index.html
         ];
@@ -245,6 +250,7 @@
           export HOME=$TMPDIR BEND_NO_TELEMETRY=1
           cp -r ${deckSrc} w && chmod -R u+w w && cd w
           cp -r ${bend-frp} bend-frp && chmod -R u+w bend-frp
+          cp -r ${bend-deck} bend-deck && chmod -R u+w bend-deck
           ${script}
         '';
       # the whole deck as HTML in index.html (for a reader with no script),
@@ -316,11 +322,17 @@
         # a false law is refused: the proof checks can fail
         spec-must-fail = onFacts "spec-must-fail" null "spec/OPS_FALSE.bend" "fail";
         release-must-fail = onFacts "release-must-fail" null "spec/FALSE.bend" "fail";
-        # the deck's own laws (navigation; every claim sourced; every
-        # animation drawable), and every module checks
+        # the deck's own laws (every claim sourced; every animation
+        # drawable; every page's address leads back to it) and, for every
+        # deck, bend-deck's (how a reader moves): Bend's checker, then
+        # BendTT's kernel, the two files at once
         deck = inDeck "proofs" ''
-          bend PROOF.bend --verdict 2>&1 | tee $out
-          grep -q 'ALL PROOFS CHECK' $out
+          bend PROOF.bend --verdict > own.log 2>&1 &
+          bend bend-deck/PROOF.bend --verdict > deck.log 2>&1 &
+          wait
+          cat own.log deck.log | tee $out
+          grep -qx 'ALL PROOFS CHECK' own.log
+          grep -qx 'ALL PROOFS CHECK' deck.log
         '';
         # LawCode.bend (each law's code, for the deck) is what lawcode.sh
         # makes from LAWS.bend and spec/Release.bend now
