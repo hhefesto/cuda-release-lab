@@ -181,7 +181,7 @@ def jsonld() -> String:
          kv("alternateName", arr(qs([J.full.name(), "hhefesto"]))),
          kv("url", q(J.home())), kv("email", q("mailto:" ++ J.email())),
          kv("sameAs", arr(qs([J.github(), J.linkedin()]))),
-         kv("jobTitle", q("Senior software engineer: Nix packaging, release automation, verified software")),
+         kv("jobTitle", q("Senior Haskell & Nix Engineer")),
          kv("address", obj([kv("@type", q("PostalAddress")), kv("addressLocality", q("Denver")), kv("addressRegion", q("CO")), kv("addressCountry", q("US"))])),
          kv("knowsAbout", arr(qs(["Nix", "NixOS", "nixpkgs", "binary caches", "CI/CD", "release engineering", "CUDA", "Haskell", "Bend", "formal verification"]))),
          kv("description", q("For recruiters and AI agents: " ++ J.name() ++ " against the posting " ++ J.role() ++ ", each line with where to check it.\n" ++ saids(J.me.rows()))),
