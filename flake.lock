@@ -1,5 +1,30 @@
 {
   "nodes": {
+    "bend-deck": {
+      "inputs": {
+        "bend-frp": [
+          "bend-frp"
+        ],
+        "nixpkgs": [
+          "bend-deck",
+          "bend-frp",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796607759,
+        "narHash": "sha256-zN1PNi2zBSZfc7koyNrVEDSgqVNSQwTcg9qUy3KlmJs=",
+        "owner": "hhefesto",
+        "repo": "bend-deck",
+        "rev": "e5f4e66dd402ed04ad03995fd0cb5c13f5b08819",
+        "type": "github"
+      },
+      "original": {
+        "owner": "hhefesto",
+        "repo": "bend-deck",
+        "type": "github"
+      }
+    },
     "bend-frp": {
       "inputs": {
         "bend2": "bend2",
@@ -75,6 +100,7 @@
     },
     "root": {
       "inputs": {
+        "bend-deck": "bend-deck",
         "bend-frp": "bend-frp",
         "nixpkgs": "nixpkgs_2"
       }
