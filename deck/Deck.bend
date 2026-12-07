@@ -15,18 +15,22 @@ def repo(+s: String) -> String:
 def run(+s: String) -> String:
   "the lab's run on olimpo (nix build .#checks.x86_64-linux.lab; result/drills/), " ++ s
 
+def gpu.src(+s: String) -> String:
+  repo("gpu/runs/2026-12-05 (" ++ s ++ "); spec/Gpu.bend, gpu/box.sh, gpu/rent.sh")
+
 def job() -> String:
   "NVIDIA, JR2029346 (nvidia.wd5.myworkdayjobs.com; discourse.nixos.org/t/81349)"
 
 def s.title() -> D.Slide:
   D.Slide{"cuda-release-lab · 2026-12-05", "CUDA releases, from NVIDIA's manifest to a signed Nix cache, decided in Bend", [
-    D.P{"A release pipeline for CUDA in Nix, the job's subject, built small and run whole: NVIDIA's own redist manifests (CUDA 13.4.3 and 13.5.0) go through a watcher, pins, two builders, a signed binary cache and a client that compiles a kernel with nvcc. Nine NixOS VMs on one workstation, on a network with no route out: nothing rented, no remote server. Two of them run the lab the way directo's production is run: Prometheus, Alertmanager and Grafana watch every VM and probe what clients see, and restic backs up the forge and the channel nightly, restores the snapshot and compares it file by file, and copies it to a mirror. Every decision the pipeline makes (is this release newer, does the tarball match its manifest, did both builders agree, does this toolkit run on that driver, may the channel move) is a function in Bend with laws, proven and rechecked by a Lean-verified kernel; Nix and shell only fetch, build, copy and serve."},
+    D.P{"A release pipeline for CUDA in Nix, the job's subject, built small and run whole: NVIDIA's own redist manifests (CUDA 13.4.3 and 13.5.0) go through a watcher, pins, two builders, a signed binary cache and a client that compiles a kernel with nvcc. Nine NixOS VMs on one workstation, on a network with no route out: no remote server, and nothing rented but two GPU boxes for under three minutes, where the driver rules were seen on hardware (slide 15). Two of them run the lab the way directo's production is run: Prometheus, Alertmanager and Grafana watch every VM and probe what clients see, and restic backs up the forge and the channel nightly, restores the snapshot and compares it file by file, and copies it to a mirror. Every decision the pipeline makes (is this release newer, does the tarball match its manifest, did both builders agree, does this toolkit run on that driver, may the channel move) is a function in Bend with laws, proven and rechecked by a Lean-verified kernel; Nix and shell only fetch, build, copy and serve."},
     D.Cards{[
       D.Card{"9 VMs", "redist, forge, ci, build1, build2, cache, client, monitor, backup: one NixOS test, on olimpo (no /dev/kvm: QEMU emulates)", D.KDone{}, repo("nix/lab.nix, nix/ops.nix, infra/topology.nix")},
       D.Card{Dr.cards.drills(), "drills run in the VMs, each a must-fail with its real output (slides 9-13)", D.KMeasured{}, run(Dr.when())},
       D.Card{"73", "laws: 47 of the release logic, 26 of running the lab (its rules, backups, restore drill), proven in Bend and rechecked by BendTT's kernel (--verdict)", D.KProved{}, repo("LAWS.bend, OPS_LAWS.bend, PROOF.bend, OPS_PROOF.bend")},
-      D.Card{"3 × same NAR", "each toolkit (13.4.3, 13.5.0) built on olimpo, build1 and build2: one NAR hash per release, three builds each", D.KMeasured{}, run(Dr.when() ++ "; nix path-info on olimpo")}]},
-    D.Claim{D.KDecided{}, "\"no rented or remote server (all in a net of local VMs)\"; and, olimpo's BIOS having virtualization off: \"work with what you currently have\".", "the owner, 2026-12-05"},
+      D.Card{"3 × same NAR", "each toolkit (13.4.3, 13.5.0) built on olimpo, build1 and build2: one NAR hash per release, three builds each", D.KMeasured{}, run(Dr.when() ++ "; nix path-info on olimpo")},
+      D.Card{"14 of 16", "on two rented GPUs, what each toolkit's programs did against what the driver rules say; the 2 that fail are one test of ana's, wrong on the GPU (slide 15)", D.KMeasured{}, gpu.src("A.verdict, B.verdict")}]},
+    D.Claim{D.KDecided{}, "\"no rented or remote server (all in a net of local VMs)\"; and, olimpo's BIOS having virtualization off: \"work with what you currently have\". Later that day, for the GPU stage alone (slide 15): \"Do rent for two hours max on the smallest and cheapest gpu rented box\".", "the owner, 2026-12-05"},
     D.Note{"Each claim is marked: done (built and committed), proved (Bend's checker and the BendTT kernel accept it), tested (a check that runs), measured (a run's output, quoted), claimed (a document says so), open, lead (proposed), decided. Keys: → or space for next, ← back, a for all slides."}]}
 
 def s.job() -> D.Slide:
@@ -37,7 +41,7 @@ def s.job() -> D.Slide:
       ["Clear diagnostics, recovery from failures", "Five drills (slides 9-10): a wrong hash, a toolkit too new for a driver, two builders that disagree, an unsigned path, a rollback, each with the message it prints, word for word. Every gate names what failed and why."],
       ["Running it: diagnostics and recovery once it is live", "`monitor`: Prometheus scrapes every VM and probes the cache, the channel, redist and forge; 12 alerts, each with its runbook section (a Bend rule checks it), Alertmanager, a provisioned Grafana dashboard. `backup`: restic, a restore drill that compares every file with live, a mirror, and a restore that brought the forge back (slides 12-13)."],
       ["Binary caches and artifact repositories", "`cache`: one address, any backend: S3 (Garage) by default, a static file cache, or harmonia, picked by one line of `infra/topology.nix`, each with its own test; every path signed with the lab's key, and the client takes nothing else. Outside the lab, what is free goes to cache.hhefesto.dev under its own key; a law keeps NVIDIA's toolkits out of it (slide 11). The channel (current, history) is a file the cache serves, moved only by `crl`."],
-      ["CUDA driver and runtime compatibility", "`compat` in `spec/Release.bend`: NVIDIA's minor version compatibility (13.x on R580 and newer) and each release's own driver branch, from NVIDIA's manifests, with laws."],
+      ["CUDA driver and runtime compatibility", "`compat` in `spec/Release.bend`: NVIDIA's minor version compatibility (13.x on R580 and newer) and each release's own driver branch, from NVIDIA's manifests, with laws. Seen on hardware once (slide 15): a driver that runs 13.4 in full and 13.5 only as minor, and a driver that refuses both."],
       ["Contributing upstream to nixpkgs", "The pins are NVIDIA's manifests in nixpkgs' own vocabulary (`redistrib_X.Y.Z.json`, the same files nixpkgs keeps); the lab's base is the nixpkgs olimpo runs, whose `cudaPackages` already has 13.5. No PR is opened without the owner's OK."]],
       job()},
     D.Claim{D.KClaimed{}, "The posting: remote US, 12+ years, strong nixpkgs experience; binary caches and CUDA driver/runtime compatibility named as pluses. One listing gave Nov 23, 2026 as the date applications were accepted until; on 2026-12-05 NVIDIA's careers site still listed it, open to apply.", job()}]}
@@ -239,10 +243,29 @@ def s.gates() -> D.Slide:
     D.Pre{"# spec/OpsBad.bend: forge unscraped and a 'gpu' target, the channel out of the backup,\n# the mirror moved onto forge, an alert with no runbook section. The rules say:\n\"monitor: not scraped: forge\",\n\"monitor: scrapes no VM: gpu\",\n\"backups: state not backed up: cache\",\n\"backups: copy on a VM whose state it keeps: forge\",\n\"alerts: no runbook section for LabGpuHot\""},
     D.Claim{D.KTested{}, "ops, ops-must-fail, ops-bad-named, ops-proofs, spec-must-fail and release-must-fail all built green on olimpo: the good facts pass, the bad facts fail with exactly the five failures above, both false laws are refused.", repo("flake.nix; nix run .#gates on olimpo, 2026-12-05")}]}
 
+def gpu.head() -> List<&2, String>:
+  ["box, its driver", "CUDA", "fit, by `compat`", "probe-sass", "probe-ptx", "ana's bang-gemm", "ana's bang-glascan"]
+
+def s.gpu() -> D.Slide:
+  D.Slide{"On a GPU", "The driver rules of slide 6, on two rented boxes", [
+    D.P{"The lab's VMs have no GPU, so one stage runs outside them. `compat` itself picks two boxes from the offers: one whose driver must run 13.4 in full and 13.5 only as minor, and one whose driver must refuse both. Each box gets four programs for each toolkit, built on olimpo from the lab's own toolkits: `probe-sass` (SASS for the GPU, no PTX), `probe-ptx` (PTX only, so the driver must JIT-compile it), and ana's two GPU tests, whose kernels that toolkit's NVRTC compiles on the box. `gpu/box.sh` writes what happened, one row a line; `spec/Gpu.bend` says what each program must do for that fit, and judges the rows."},
+    D.Tbl{gpu.head(), [
+      ["A: Quadro RTX 8000, 615.71.10", "13.4.3", "full", "ran", "ran", "ran, bit for bit", "FAIL: ran, wrong answer"],
+      ["A", "13.5.0", "minor", "ran", "refused at launch", "ran, bit for bit", "FAIL: ran, wrong answer"],
+      ["B: GeForce RTX 3060, 550.144.03", "13.4.3", "refused", "refused", "refused", "died, exit 139", "died, exit 139"],
+      ["B", "13.5.0", "refused", "refused", "refused", "died, exit 139", "died, exit 139"]],
+      gpu.src("A.tsv, B.tsv, A.verdict, B.verdict")},
+    D.Claim{D.KMeasured{}, "14 of the 16 are what the rules say. On driver 615.71.10 (R615, CUDA 13.4's own) 13.4.3 is full, and its SASS and its PTX both ran with every cell right; 13.5.0 is minor, its SASS ran and its PTX was refused at launch with cudaErrorUnsupportedPtxVersion: the rule of slide 6 (ship SASS, newer PTX can't be JIT-compiled), on hardware. On driver 550.144.03, older than 580.65.06, both probes of both toolkits stopped at the first call with cudaErrorInsufficientDriver.", gpu.src("A.tsv, B.tsv")},
+    D.Claim{D.KOpen{}, "The 2 that fail: ana's bang-glascan compiles and runs on box A with both NVRTCs, and its answer differs from its CPU definition: first differing cell 1048849 of 1310720, the same for 1, 8 and 64 leaves. The commit that added the stage notes the same cell in ana's own run of 11-18, so it is taken as ana's bug and not the driver's; that was not rechecked, and the cause is not found.", gpu.src("A.tsv, rows bang-glascan fail; commit dac7450")},
+    D.Claim{D.KOpen{}, "On box B ana's four binaries died with exit 139 (a segfault) before any kernel. The judge counts that as refused, which is what the rules ask of that driver, but it is not a clean refusal: the probes name the error, ana's binaries do not.", gpu.src("B.tsv, rows bang-gemm and bang-glascan")},
+    D.Claim{D.KDone{}, "Rented for the run only: vast instances 64275911 (A) and 64275910 (B), at $0.338 an hour for the two, from 11:59:08 to 12:01:55 on 2026-12-05. `gpu/rent.sh` rents, uploads, runs `gpu/box.sh` and destroys each box as its report comes back; the log has both destroys.", gpu.src("rent.log")},
+    D.Claim{D.KDecided{}, "\"Do rent for two hours max on the smallest and cheapest gpu rented box (but still better than my local olimpo gpu) that does the job. Also rent for the least amount of time possible (so have everything ready and checked).\"", "the owner, 2026-12-05"}]}
+
 def s.limits() -> D.Slide:
   D.Slide{"Limits", "What this lab is not", [
     D.Ul{[
-      "No GPU: the sample compiles to SASS and starts, but no kernel runs; `compat` is NVIDIA's rules as data, not a test on hardware.",
+      "No GPU in the lab: in the client VM the sample compiles to SASS and starts, but no kernel runs. The GPU stage (slide 15) is one run on two rented boxes: two drivers of NVIDIA's many, one GPU each, under three minutes. It is not a matrix, and it is not part of `nix flake check`.",
+      "ana's bang-glascan answers wrong on the GPU under both toolkits, and nobody has found why; on a driver too old, ana's binaries die (exit 139) where they should refuse.",
       "No KVM: QEMU emulates (olimpo's SVM is off in the BIOS). Every time on these slides is the slow case.",
       "The builders evaluate the lab's own `nix/build.nix` against a pinned nixpkgs with the forge's pins, not a nixpkgs PR branch: the toolkit is the lab's small derivation, not `cudaPackages`.",
       "Six packages of NVIDIA's ~40 per release; no cuDNN or TensorRT yet (their manifests are the same shape: `redistrib_9.27.0.json`, `redistrib_11.4.0.json` in nixpkgs).",
@@ -258,7 +281,7 @@ def s.colophon() -> D.Slide:
     D.Claim{D.KProved{}, "The deck's own laws: moving never changes the number of slides, next then back returns where you were, the keys and addresses mean what this page says, every claim, table, card and animation names a source, and every animation can be drawn. `bend PROOF.bend --verdict` in deck/ prints ALL PROOFS CHECK.", repo("deck/LAWS.bend, deck/PROOF.bend")}]}
 
 def deck() -> List<&2, D.Slide>:
-  [s.title(), s.job(), s.flow(), s.topology(), s.package(), s.compat(), s.laws(), s.run(), s.drills(), s.drills2(), s.cache(), s.ops(), s.backups(), s.gates(), s.limits(), s.colophon()]
+  [s.title(), s.job(), s.flow(), s.topology(), s.package(), s.compat(), s.laws(), s.run(), s.drills(), s.drills2(), s.cache(), s.ops(), s.backups(), s.gates(), s.gpu(), s.limits(), s.colophon()]
 
 # How many slides, less one: the position a deck starts at is N.start of it.
 def last() -> Nat:
