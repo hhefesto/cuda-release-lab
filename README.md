@@ -9,6 +9,22 @@ shell only fetch, build, copy and serve.
 
 The deck: https://cuda-release-lab.hhefesto.dev (`deck/`, a bend-frp page).
 
+By Daniel Herrera ([hhefesto.dev](https://hhefesto.dev)), as his application
+for NVIDIA's JR2029346, "Senior Software Engineer, Nix Packaging and Release
+Automation" (Kitmaker). Slide 2 of the deck sets the posting, line by line,
+against the lab; slide 17 sets it against him, with where to check each
+line.
+
+For a reader that runs no script (an AI agent, a crawler, a terminal) the
+deck is also text, written by Bend from the same slides:
+
+| address | what |
+|---|---|
+| [`/llms.txt`](https://cuda-release-lab.hhefesto.dev/llms.txt) | in brief: what this is, the candidate against the posting, the posting against the lab, where everything is |
+| [`/deck.md`](https://cuda-release-lab.hhefesto.dev/deck.md) | the whole deck as Markdown: every slide's text, tables, claims with kind and source, outputs, diagrams step by step |
+| [`/llms-full.txt`](https://cuda-release-lab.hhefesto.dev/llms-full.txt) | the same, with every law's code |
+| the page itself | every slide as HTML before any script runs; JSON-LD (schema.org) in its head; a note at the top of its source that says what slide 17 says |
+
 ## What is here
 
 | path | what |
@@ -31,6 +47,8 @@ The deck: https://cuda-release-lab.hhefesto.dev (`deck/`, a bend-frp page).
 | `nix/facts.nix` | `spec/Facts.bend` read off the VMs as built: monitor's scrape targets and alert rules, backup's config, the runbook's sections |
 | `docs/SLO.md`, `docs/RUNBOOK.md` | what the lab promises and how it is measured; what to do about each alert |
 | `deck/` | the deck; `deck/Drills.bend` is the run's output, written by `bend deck/DrillsGen.bend RESULT pins/13.5.0.nix SAMPLE WHEN` |
+| `deck/Job.bend` | the posting, line by line, and what answers each line: in the lab, and in its author's record (slides 2 and 17, and every text below, read it from here) |
+| `deck/Md.bend`, `deck/Agents.bend` | the deck as Markdown, and what a reader with no script is given: `bend Agents.bend llms\|deck\|full\|jsonld\|note` |
 
 ## The machines
 
@@ -54,7 +72,7 @@ $ nix run .#gates -- --lab                     # and the nine VMs with every dri
 $ nix build .#checks.x86_64-linux.lab -L       # the VMs alone
 $ ls result/drills/; cat result/summary.txt    # each step's and drill's output; times
 $ nix run .#lab                                # the same VMs, by hand
-$ nix build .#www                              # the deck
+$ nix build .#www                              # the deck: the page, llms.txt, deck.md, llms-full.txt
 ```
 
 Without `/dev/kvm` QEMU emulates, and the lab is slow; it runs the same.

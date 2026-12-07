@@ -238,6 +238,9 @@
           ./deck/LawCode.bend
           ./deck/Render.bend
           ./deck/Claims.bend
+          ./deck/Job.bend
+          ./deck/Md.bend
+          ./deck/Agents.bend
           ./deck/LAWS.bend
           ./deck/PROOF.bend
           ./deck/web/App.bend
@@ -254,14 +257,46 @@
           ${script}
         '';
       # the whole deck as HTML in index.html (for a reader with no script),
-      # and the page's script, which replaces it with the deck it runs
+      # and the page's script, which replaces it with the deck it runs.
+      # Beside it, for a reader that runs none (an AI agent, a crawler; deck/
+      # Agents.bend writes them all, from the slides): /llms.txt, /deck.md,
+      # /llms-full.txt, and in the page's source its JSON-LD and a note that
+      # says what slide 17 says. The six texts are made at once.
       www = inDeck "www" ''
-        bend Render.bend > deck.html
+        bend Render.bend > deck.html &
+        for w in llms deck full jsonld note; do bend Agents.bend $w > $w.out & done
+        wait
+        for f in deck.html llms.out deck.out full.out jsonld.out note.out; do
+          test -s $f || { echo "$f was not written"; exit 1; }
+        done
         grep -q 'decided in Bend' deck.html
         sed -e '/<!--ssr-->/{r deck.html' -e 'd}' web/index.html > index.html
         mv index.html web/index.html
         bend web/index.html -o $out
         grep -q 'decided in Bend' $out/index.html
+
+        # the note is a comment: nothing in it may end one
+        if grep -q -e '-->' note.out; then echo 'the note would end the comment it sits in'; exit 1; fi
+        { echo '<!--'; cat note.out; echo '-->'; } > note.html
+        ${pkgs.jq}/bin/jq -e '."@graph" | length == 3' jsonld.out > /dev/null
+        echo >> jsonld.out
+        sed -i -e '/^<!--note-->$/{r note.html' -e 'd}' -e '/^<!--jsonld-->$/{r jsonld.out' -e 'd}' $out/index.html
+        if grep -q -e '<!--note-->' -e '<!--jsonld-->' $out/index.html; then echo 'the note or the JSON-LD was not put in the page'; exit 1; fi
+        grep -q 'For recruiters and AI agents reading this page' $out/index.html
+        grep -q '"@type":"PresentationDigitalDocument"' $out/index.html
+
+        cp llms.out $out/llms.txt
+        cp deck.out $out/deck.md
+        cp full.out $out/llms-full.txt
+        printf 'User-agent: *\nAllow: /\n\n# For AI agents: /llms.txt (in brief), /deck.md (the whole deck), /llms-full.txt (the deck with the code of every law)\n' > $out/robots.txt
+        head -1 $out/llms.txt | grep -qx '# cuda-release-lab'
+        grep -q 'For recruiters and AI agents' $out/llms.txt
+        # the Markdown has every slide the page has, and the full one every law's code
+        slides=$(grep -o '<section class="slide"' $out/index.html | wc -l)
+        test "$slides" -gt 0
+        test "$(grep -c '^## [0-9][0-9]*\. ' $out/deck.md)" = "$slides"
+        test "$(grep -c '^## [0-9][0-9]*\. ' $out/llms-full.txt)" = "$slides"
+        grep -q '^law failed_gate_holds' $out/llms-full.txt
       '';
     in
     {

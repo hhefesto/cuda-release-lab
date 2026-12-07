@@ -15,3 +15,12 @@ def Laws.sourced():
 
 def Laws.drawn():
   {==}
+
+def Laws.md_whole():
+  {==}
+
+def Laws.job_at_2():
+  {==}
+
+def Laws.candidate_at_17():
+  {==}

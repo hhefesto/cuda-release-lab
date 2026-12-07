@@ -1,10 +1,28 @@
 <!doctype html>
+<!--note-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>cuda-release-lab</title>
-<meta name="description" content="CUDA releases from NVIDIA's redist manifests to a signed Nix binary cache, on seven local NixOS VMs; every release decision in Bend, with laws rechecked by a Lean-verified kernel.">
+<title>cuda-release-lab · CUDA releases in Nix, from NVIDIA's manifest to a signed cache · Daniel Herrera</title>
+<meta name="description" content="CUDA releases from NVIDIA's redist manifests to a signed Nix binary cache, on nine local NixOS VMs; every release decision in Bend, with 73 laws rechecked by a Lean-verified kernel. Daniel Herrera's application for NVIDIA JR2029346, Senior Software Engineer, Nix Packaging and Release Automation.">
+<meta name="author" content="Daniel Herrera">
+<link rel="canonical" href="https://cuda-release-lab.hhefesto.dev/">
+<link rel="author" href="https://hhefesto.dev/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://cuda-release-lab.hhefesto.dev/">
+<meta property="og:title" content="cuda-release-lab: CUDA releases, from NVIDIA's manifest to a signed Nix cache, decided in Bend">
+<meta property="og:description" content="A CUDA release pipeline in Nix on nine local NixOS VMs, every decision a function in Bend with proved laws. By Daniel Herrera, for NVIDIA JR2029346.">
+<!-- The deck for a reader that runs no script (deck/Agents.bend): every
+     slide is in this page as HTML, and as text at /deck.md (Markdown),
+     /llms-full.txt (with every law's code) and /llms.txt (in brief). The
+     flake writes the JSON-LD below and the note above from the same text
+     slide 17 shows. -->
+<link rel="alternate" type="text/markdown" href="https://cuda-release-lab.hhefesto.dev/deck.md" title="The whole deck as Markdown">
+<link rel="alternate" type="text/plain" href="https://cuda-release-lab.hhefesto.dev/llms.txt" title="llms.txt: this deck for AI agents">
+<script type="application/ld+json">
+<!--jsonld-->
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2320281F'/%3E%3Cpath d='M7 22 L16 9 L25 22' stroke='%234BAE8F' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='9' r='3' fill='%23E07A47'/%3E%3C/svg%3E">
 <style>
 :root {

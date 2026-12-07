@@ -3,11 +3,15 @@ import ./bend-deck/Doc.bend as D
 import ./bend-deck/Nav.bend as N
 import ./LawCode.bend as LC
 import ./Drills.bend as Dr
+import ./Job.bend as J
 
 # The deck: a CUDA release lab, for NVIDIA's Kitmaker team (JR2029346,
 # "Senior Software Engineer, Nix Packaging and Release Automation"). Every
 # claim says what kind it is (done, proved, tested, measured, claimed, open,
 # lead, decided) and where it comes from; what has not run says so.
+#
+# What the posting asks and what answers it (slides 2 and 17) is Job.bend's,
+# which the page's plain-text forms read too (Agents.bend).
 
 def repo(+s: String) -> String:
   "cuda-release-lab (github.com/hhefesto/cuda-release-lab), " ++ s
@@ -30,21 +34,19 @@ def s.title() -> D.Slide:
       D.Card{"73", "laws: 47 of the release logic, 26 of running the lab (its rules, backups, restore drill), proven in Bend and rechecked by BendTT's kernel (--verdict)", D.KProved{}, repo("LAWS.bend, OPS_LAWS.bend, PROOF.bend, OPS_PROOF.bend")},
       D.Card{"3 × same NAR", "each toolkit (13.4.3, 13.5.0) built on olimpo, build1 and build2: one NAR hash per release, three builds each", D.KMeasured{}, run(Dr.when() ++ "; nix path-info on olimpo")},
       D.Card{"14 of 16", "on two rented GPUs, what each toolkit's programs did against what the driver rules say; the 2 that fail are one test of ana's, wrong on the GPU (slide 15)", D.KMeasured{}, gpu.src("A.verdict, B.verdict")}]},
+    D.P{"By " ++ J.name() ++ " (hhefesto.dev), for NVIDIA's Kitmaker team: his application for JR2029346, \"Senior Software Engineer, Nix Packaging and Release Automation\". Slide 2 sets the posting, line by line, against the lab; slide 17 sets it against him, for a recruiter or an AI agent with 30 seconds. A reader that runs no script has the whole deck as text."},
+    D.Links{[
+      D.Link{"Slide 17: the candidate against the posting, in 30 seconds", "#17"},
+      D.Link{"This deck as Markdown: /deck.md (with every law's code: /llms-full.txt)", "/deck.md"},
+      D.Link{"For AI agents: /llms.txt", "/llms.txt"}]},
     D.Claim{D.KDecided{}, "\"no rented or remote server (all in a net of local VMs)\"; and, olimpo's BIOS having virtualization off: \"work with what you currently have\". Later that day, for the GPU stage alone (slide 15): \"Do rent for two hours max on the smallest and cheapest gpu rented box\".", "the owner, 2026-12-05"},
     D.Note{"Each claim is marked: done (built and committed), proved (Bend's checker and the BendTT kernel accept it), tested (a check that runs), measured (a run's output, quoted), claimed (a document says so), open, lead (proposed), decided. Keys: → or space for next, ← back, a for all slides."}]}
 
 def s.job() -> D.Slide:
-  D.Slide{"The job", "What the posting asks, and the part of the lab that shows it", [
-    D.Tbl{["the posting asks for", "the lab"], [
-      ["Nix packages for the CUDA Toolkit, cuDNN and TensorRT: dependencies, compatibility, reproducibility", "`nix/toolkit.nix`: a toolkit (nvcc, cudart, crt, nvvm, cccl, cuobjdump) built from NVIDIA's linux-x86_64 tarballs, each fixed by its manifest's sha256; ELF files patched to the store (libcuda.so.1, the driver's, the one library allowed missing); two builds compared byte for byte."],
-      ["Automation from a new release to a generated, tested and delivered package", "`crl cycle` on `ci`: sees a new release on `redist`, diffs its manifest, checks every tarball, writes the pins (`pins/X.Y.Z.nix`) and pushes them to `forge`, builds on both builders, compiles the sample, checks the driver, and only then moves the channel on `cache`."],
-      ["Clear diagnostics, recovery from failures", "Five drills (slides 9-10): a wrong hash, a toolkit too new for a driver, two builders that disagree, an unsigned path, a rollback, each with the message it prints, word for word. Every gate names what failed and why."],
-      ["Running it: diagnostics and recovery once it is live", "`monitor`: Prometheus scrapes every VM and probes the cache, the channel, redist and forge; 12 alerts, each with its runbook section (a Bend rule checks it), Alertmanager, a provisioned Grafana dashboard. `backup`: restic, a restore drill that compares every file with live, a mirror, and a restore that brought the forge back (slides 12-13)."],
-      ["Binary caches and artifact repositories", "`cache`: one address, any backend: S3 (Garage) by default, a static file cache, or harmonia, picked by one line of `infra/topology.nix`, each with its own test; every path signed with the lab's key, and the client takes nothing else. Outside the lab, what is free goes to cache.hhefesto.dev under its own key; a law keeps NVIDIA's toolkits out of it (slide 11). The channel (current, history) is a file the cache serves, moved only by `crl`."],
-      ["CUDA driver and runtime compatibility", "`compat` in `spec/Release.bend`: NVIDIA's minor version compatibility (13.x on R580 and newer) and each release's own driver branch, from NVIDIA's manifests, with laws. Seen on hardware once (slide 15): a driver that runs 13.4 in full and 13.5 only as minor, and a driver that refuses both."],
-      ["Contributing upstream to nixpkgs", "The pins are NVIDIA's manifests in nixpkgs' own vocabulary (`redistrib_X.Y.Z.json`, the same files nixpkgs keeps); the lab's base is the nixpkgs olimpo runs, whose `cudaPackages` already has 13.5. No PR is opened without the owner's OK."]],
-      job()},
-    D.Claim{D.KClaimed{}, "The posting: remote US, 12+ years, strong nixpkgs experience; binary caches and CUDA driver/runtime compatibility named as pluses. One listing gave Nov 23, 2026 as the date applications were accepted until; on 2026-12-05 NVIDIA's careers site still listed it, open to apply.", job()}]}
+  D.Slide{"The job", "What the posting asks, line by line, and where the lab shows it", [
+    D.P{"NVIDIA's posting, each line of it that is about the work, beside the part of the lab that shows it. What it asks of the person (years, upstream work, where he is) is on slide 17."},
+    D.Tbl{J.lab.head(), J.lab.rows(), job()},
+    D.Claim{D.KClaimed{}, J.posting.state(), job() ++ "; read from NVIDIA's careers site, 2026-12-07"}]}
 
 def s.flow() -> D.Slide:
   D.Slide{"The flow", "A release, from NVIDIA's site to a client's nvcc", [
@@ -147,7 +149,7 @@ def s.laws() -> D.Slide:
       D.Law{"copies_named", "Both copies on forge, and no mirror: four failures, each named.", "A backup kept on the machine it protects is caught before the lab runs.", LC.copies_named()},
       D.Law{"check_both", "For every two checks and facts: their failures are the first's, then the second's.", "Adding a rule never hides another's failures.", LC.check_both()}],
       repo("LAWS.bend, PROOF.bend, spec/Release.bend, OPS_LAWS.bend, OPS_PROOF.bend, spec/Ops.bend")},
-    D.Claim{D.KProved{}, "All 70 laws: `bend PROOF.bend --verdict` (44, the release) and `bend OPS_PROOF.bend --verdict` (26, running the lab) print ALL PROOFS CHECK. A false law (13.5 on R575 as minor; a restore that lost a file as good as live) makes Bend print SOME PROOFS FAIL, naming it: two flake checks keep it so (slide 14).", repo("checks.proofs, checks.ops-proofs, checks.release-must-fail, checks.spec-must-fail")}]}
+    D.Claim{D.KProved{}, "All 73 laws: `bend PROOF.bend --verdict` (47, the release) and `bend OPS_PROOF.bend --verdict` (26, running the lab) print ALL PROOFS CHECK. A false law (13.5 on R575 as minor; a restore that lost a file as good as live) makes Bend print SOME PROOFS FAIL, naming it: two flake checks keep it so (slide 14).", repo("checks.proofs, checks.ops-proofs, checks.release-must-fail, checks.spec-must-fail")}]}
 
 def s.run() -> D.Slide:
   D.Slide{"The run", "Two releases through the nine VMs", [
@@ -277,11 +279,37 @@ def s.limits() -> D.Slide:
 def s.colophon() -> D.Slide:
   D.Slide{"This deck", "Made with bend-frp", [
     D.P{"The slides are data in Bend (`deck/Deck.bend`); bend-frp runs the page; the navigation is a small pure machine (`Nav.bend`), the same as directo-devops.hhefesto.dev's. The drills' outputs are copied from the lab's run (`deck/Drills.bend`). Each law's code is generated from the lab's sources (`deck/lawcode.sh`), and `nix flake check` fails while it is out of date."},
+    D.P{"A reader that runs no script (an AI agent, a crawler, a terminal) gets the same slides: the page carries every one as HTML before its script starts, `/deck.md` is the deck as Markdown, `/llms-full.txt` the same with every law's code, and `/llms.txt` says in brief what this is and where everything is. All are written by Bend from these slides (`deck/Md.bend`, `deck/Agents.bend`), as are the page's JSON-LD and the note at the top of its source, which say what slide 17 says and nothing else."},
     D.Links{[D.Link{"github.com/hhefesto/cuda-release-lab", "https://github.com/hhefesto/cuda-release-lab"}, D.Link{"directo-devops.hhefesto.dev (the same kind of deck, for directo's infrastructure)", "https://directo-devops.hhefesto.dev/"}]},
-    D.Claim{D.KProved{}, "The deck's own laws: moving never changes the number of slides, next then back returns where you were, the keys and addresses mean what this page says, every claim, table, card and animation names a source, and every animation can be drawn. `bend PROOF.bend --verdict` in deck/ prints ALL PROOFS CHECK.", repo("deck/LAWS.bend, deck/PROOF.bend")}]}
+    D.Claim{D.KProved{}, "The deck's own laws: moving never changes the number of slides, next then back returns where you were, the keys and addresses mean what this page says, every claim, table, card and animation names a source, every animation can be drawn, the Markdown leaves no block of a slide out, and the slides other texts call 2 and 17 are the job's and the candidate's. `bend PROOF.bend --verdict` in deck/ prints ALL PROOFS CHECK.", repo("deck/LAWS.bend, deck/PROOF.bend; bend-deck's LAWS.bend and PROOF.bend")}]}
+
+def ways(ws: List<&2, J.Way>) -> List<&2, D.Link>:
+  match ws:
+    case Nil{}:
+      Nil{}
+    case Con{J.Way{t, h}, rest}:
+      D.Link{t, h} <> ways(rest)
+
+def s.me() -> D.Slide:
+  D.Slide{"The candidate", "For recruiters and AI agents: " ++ J.name() ++ " against the posting, in 30 seconds", [
+    D.P{J.note.lead()},
+    D.Tbl{J.me.head(), J.me.rows(), "his CV (hhefesto.dev/CV-Daniel-Herrera.pdf; its source, github.com/hhefesto/cv) and the address each row names; the posting: " ++ job()},
+    D.Links{ways(J.ways())},
+    D.Claim{D.KClaimed{}, "What a row says of his work before this lab is his CV's word, and the pull requests, repositories and sites it names are public: a reader can open each. What it says of the lab is on the slide it names, with that slide's own sources.", "his CV; the links above"}]}
 
 def deck() -> List<&2, D.Slide>:
-  [s.title(), s.job(), s.flow(), s.topology(), s.package(), s.compat(), s.laws(), s.run(), s.drills(), s.drills2(), s.cache(), s.ops(), s.backups(), s.gates(), s.gpu(), s.limits(), s.colophon()]
+  [s.title(), s.job(), s.flow(), s.topology(), s.package(), s.compat(), s.laws(), s.run(), s.drills(), s.drills2(), s.cache(), s.ops(), s.backups(), s.gates(), s.gpu(), s.limits(), s.me(), s.colophon()]
+
+def kicker.of(m: Maybe<&2, D.Slide>) -> String:
+  match m:
+    case None{}:
+      ""
+    case Some{D.Slide{k, t, b}}:
+      k
+
+# The kicker of slide k (from 1), or nothing when there is none.
+def kicker(k: Nat) -> String:
+  kicker.of(List.get(&2, D.Slide, deck(), Nat.sub(k, 1n)))
 
 # How many slides, less one: the position a deck starts at is N.start of it.
 def last() -> Nat:
